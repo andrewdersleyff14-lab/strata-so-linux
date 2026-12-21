@@ -60,9 +60,10 @@ fi
 # instead of chmod +x on the mount.
 IMAGE_NAME=silverblue bash "${INSTALLER}"
 
-# Rebuild initramfs so the NVIDIA modules and Titanoboa ISO contract are present.
+# Rebuild initramfs so the NVIDIA modules and Titanoboa live ISO modules are present.
 export DRACUT_NO_XATTR=1
-dracut --no-hostonly --kver "${KERNEL_VERSION}" --reproducible --add ostree \
+dracut --force --no-hostonly --kver "${KERNEL_VERSION}" --reproducible \
+    --add "dmsquash-live dmsquash-live-autooverlay ostree" \
     -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"
 chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"
 
