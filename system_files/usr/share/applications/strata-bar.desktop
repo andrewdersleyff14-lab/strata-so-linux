@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Strata
+Comment=Command bar for Strata OS
+Exec=strata-bar
+Icon=strata-os
+Terminal=false
+Categories=System;Utility;
+Keywords=strata;command;search;launcher;
+StartupNotify=true

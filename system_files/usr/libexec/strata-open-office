@@ -1,0 +1,13 @@
+#!/usr/bin/python3
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/strata")
+src = Path(__file__).resolve().parents[2] / "src"
+if src.is_dir():
+    sys.path.insert(0, str(src))
+
+from strata.launchers import open_office
+
+if __name__ == "__main__":
+    open_office()

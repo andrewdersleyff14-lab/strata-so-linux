@@ -1,0 +1,14 @@
+# Global shortcuts for the Strata command bar.
+
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/strata-bar/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/strata-bar-super/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/strata-bar]
+name='Strata command bar'
+command='strata-bar'
+binding='<Control>k'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/strata-bar-super]
+name='Strata command bar (Super)'
+command='strata-bar'
+binding='<Super>k'

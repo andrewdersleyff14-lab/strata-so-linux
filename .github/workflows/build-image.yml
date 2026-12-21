@@ -1,0 +1,102 @@
+name: Build Strata OS images
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Weekly rebuild so Fedora / Universal Blue security patches land even
+    # when this repository is quiet. Sunday 06:15 UTC.
+    - cron: "15 6 * * 0"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck python3-yaml
+
+      - name: Run validation
+        run: bash scripts/validate.sh
+
+  build:
+    name: Build ${{ matrix.image }}
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: vm
+            image: strata-os-vm
+            containerfile: Containerfile.vm
+          - target: nvidia
+            image: strata-os-nvidia
+            containerfile: Containerfile.nvidia
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Lowercase registry
+        run: echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "${GITHUB_ENV}"
+
+      - name: Build image
+        run: |
+          set -euo pipefail
+          sudo podman build \
+            --file "${{ matrix.containerfile }}" \
+            --build-arg IMAGE_NAME="${{ matrix.image }}" \
+            --build-arg IMAGE_REF="${IMAGE_REGISTRY}/${{ matrix.image }}" \
+            --build-arg IMAGE_TAG=latest \
+            --tag "${{ matrix.image }}:latest" \
+            .
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${GHCR_TOKEN}" | sudo podman login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Push image
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          set -euo pipefail
+          sudo podman push \
+            "${{ matrix.image }}:latest" \
+            "${IMAGE_REGISTRY}/${{ matrix.image }}:latest"
+          sudo podman push \
+            "${{ matrix.image }}:latest" \
+            "${IMAGE_REGISTRY}/${{ matrix.image }}:${GITHUB_SHA}"

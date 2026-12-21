@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Grok Bot
+Comment=Open Grok Bot in a standalone browser window
+Exec=/usr/libexec/strata-open-grok
+Icon=strata-grok
+Terminal=false
+Categories=Network;Utility;
+Keywords=grok;bot;ai;
+StartupNotify=true

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Notify the logged-in user when a staged OS update is waiting for reboot.
+set -euo pipefail
+
+if ! command -v bootc >/dev/null 2>&1; then
+    exit 0
+fi
+
+status_json="$(bootc status --format=json 2>/dev/null || true)"
+if [[ -z "${status_json}" ]]; then
+    exit 0
+fi
+
+staged="$(printf '%s' "${status_json}" | jq -r '.status.staged.image.version // .status.staged.image.image.image // empty')"
+if [[ -z "${staged}" ]]; then
+    exit 0
+fi
+
+# Notify graphical sessions. Best-effort; missing users are ignored.
+while read -r session; do
+    user="$(loginctl show-session "${session}" -p Name --value 2>/dev/null || true)"
+    type="$(loginctl show-session "${session}" -p Type --value 2>/dev/null || true)"
+    if [[ "${type}" != "wayland" && "${type}" != "x11" ]]; then
+        continue
+    fi
+    if [[ -z "${user}" ]]; then
+        continue
+    fi
+    uid="$(id -u "${user}")"
+    sudo -u "${user}" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \
+        notify-send "Strata OS update ready" \
+        "Version ${staged} is staged. Reboot to apply it. The previous snapshot stays in GRUB." \
+        || true
+done < <(loginctl list-sessions --no-legend | awk '{print $1}')

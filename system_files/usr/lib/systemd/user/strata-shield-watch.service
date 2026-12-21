@@ -1,0 +1,12 @@
+[Unit]
+Description=Strata Shield real-time file watcher
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/strata-shield-watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

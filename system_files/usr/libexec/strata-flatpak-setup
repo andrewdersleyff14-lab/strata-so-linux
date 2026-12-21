@@ -1,0 +1,50 @@
+#!/bin/bash
+# First-boot / retry setup for Flathub and Strata's system Flatpaks.
+set -euo pipefail
+
+STAMP=/var/lib/strata/flatpak-setup.done
+LIST=/usr/share/strata/system-flatpaks.list
+
+if ! command -v flatpak >/dev/null 2>&1; then
+    echo "flatpak is not available yet" >&2
+    exit 1
+fi
+
+flatpak remote-add --system --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
+
+if flatpak remotes --system --columns=NAME | grep -qx fedora; then
+    flatpak remote-modify --system --disable fedora || true
+fi
+
+if [[ ! -f "${LIST}" ]]; then
+    cat > /tmp/strata-flatpaks.list <<'EOF'
+com.github.tchx84.Flatseal
+com.usebottles.bottles
+com.valvesoftware.Steam
+org.onlyoffice.desktopeditors
+org.mozilla.thunderbird
+org.gnome.Papers
+com.github.jeromerobert.pdfarranger
+EOF
+    LIST=/tmp/strata-flatpaks.list
+fi
+
+failed=0
+while IFS= read -r app; do
+    [[ -z "${app}" ]] && continue
+    if flatpak info --system "${app}" >/dev/null 2>&1; then
+        continue
+    fi
+    if ! flatpak install --system --noninteractive --assumeyes flathub "${app}"; then
+        echo "Failed to install ${app}" >&2
+        failed=1
+    fi
+done < "${LIST}"
+
+if [[ "${failed}" -eq 0 ]]; then
+    mkdir -p /var/lib/strata
+    touch "${STAMP}"
+fi
+
+exit "${failed}"

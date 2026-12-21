@@ -1,0 +1,123 @@
+#!/bin/bash
+# Strata OS helper CLI.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Strata OS helper
+
+Usage:
+  strata status              Show the current image and deployments
+  strata update              Check for and stage an OS image update
+  strata rollback            Queue the previous deployment for the next boot
+  strata pin [index]         Pin a deployment so updates cannot garbage-collect it
+  strata bar                 Open the command bar
+  strata snapshots           Open the Snapshots app
+  strata enroll-mok          Enroll the NVIDIA / Universal Blue Secure Boot key
+  strata windows             Open Bottles for Windows apps
+  strata steam               Open Steam
+  strata shield status       Show Strata Shield protection status
+  strata shield scan <path>  Scan a file or folder with Strata Shield
+  strata help                Show this help
+EOF
+}
+
+cmd_status() {
+    if command -v bootc >/dev/null 2>&1; then
+        bootc status
+    elif command -v rpm-ostree >/dev/null 2>&1; then
+        rpm-ostree status
+    else
+        echo "Neither bootc nor rpm-ostree is available." >&2
+        exit 1
+    fi
+    echo
+    if systemctl is-enabled bootc-fetch-apply-updates.timer >/dev/null 2>&1; then
+        echo "Automatic updates: enabled (staged in the background)"
+    else
+        echo "Automatic updates: disabled"
+    fi
+}
+
+cmd_update() {
+    if [[ "${EUID}" -ne 0 ]]; then
+        exec pkexec bootc upgrade
+    fi
+    bootc upgrade
+    echo "Update staged. Reboot to apply it. The previous snapshot stays in GRUB."
+}
+
+cmd_rollback() {
+    if [[ "${EUID}" -ne 0 ]]; then
+        exec pkexec bootc rollback
+    fi
+    bootc rollback
+    echo "Rollback queued. Reboot to start the previous snapshot."
+}
+
+cmd_pin() {
+    local index="${1:-0}"
+    if [[ "${EUID}" -ne 0 ]]; then
+        exec pkexec ostree admin pin "${index}"
+    fi
+    ostree admin pin "${index}"
+}
+
+cmd_enroll_mok() {
+    local cert=""
+    for candidate in \
+        /usr/share/strata/nvidia-mok.der \
+        /etc/pki/akmods/certs/public_key.der \
+        /etc/pki/akmods/certs/akmods-ublue.der
+    do
+        if [[ -f "${candidate}" ]]; then
+            cert="${candidate}"
+            break
+        fi
+    done
+    if [[ -z "${cert}" ]]; then
+        echo "No Secure Boot certificate was found on this image." >&2
+        echo "The VM image does not need MOK enrollment." >&2
+        exit 1
+    fi
+    echo "Enrolling ${cert}."
+    echo "After reboot, choose Enroll MOK, then Continue, then Yes, and enter the password you set now."
+    if [[ "${EUID}" -ne 0 ]]; then
+        exec pkexec mokutil --import "${cert}"
+    fi
+    mokutil --import "${cert}"
+}
+
+main() {
+    local command="${1:-help}"
+    shift || true
+    case "${command}" in
+        status) cmd_status "$@" ;;
+        update) cmd_update "$@" ;;
+        rollback) cmd_rollback "$@" ;;
+        pin) cmd_pin "$@" ;;
+        bar) exec strata-bar "$@" ;;
+        snapshots) exec strata-snapshots "$@" ;;
+        enroll-mok) cmd_enroll_mok "$@" ;;
+        windows|bottles) exec /usr/libexec/strata-open-bottles "$@" ;;
+        steam) exec /usr/libexec/strata-open-steam "$@" ;;
+        shield)
+            if [[ "${1:-}" == "status" ]]; then
+                exec strata-shield status
+            elif [[ "${1:-}" == "scan" ]]; then
+                shift
+                exec strata-shield scan "${1:-$HOME/Downloads}"
+            else
+                exec strata-shield "$@"
+            fi
+            ;;
+        help|-h|--help) usage ;;
+        *)
+            echo "Unknown command: ${command}" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
