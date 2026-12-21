@@ -34,33 +34,61 @@ grub2:
       initrd: "/images/pxeboot/initrd.img"
 EOF
 
-# Titanoboa looks for vmlinuz + initramfs.img next to each kernel.
+# Titanoboa and a usable live session need these packages in the image.
+ISO_PACKAGES=(
+    dracut-live
+    livesys-scripts
+    grub2-efi-x64
+    grub2-efi-x64-cdboot
+    grub2-pc-modules
+    grub2-tools
+    shim-x64
+)
+if command -v dnf5 >/dev/null 2>&1; then
+    dnf5 install -y "${ISO_PACKAGES[@]}"
+else
+    dnf install -y "${ISO_PACKAGES[@]}"
+fi
+
+# Live GNOME session on the ISO.
+if [[ -f /etc/sysconfig/livesys ]]; then
+    sed -i 's/^livesys_session=.*/livesys_session=gnome/' /etc/sysconfig/livesys
+else
+    install -d /etc/sysconfig
+    printf 'livesys_session=gnome\n' > /etc/sysconfig/livesys
+fi
+systemctl enable livesys.service livesys-late.service
+
+# bootc images keep EFI binaries in /usr/lib/efi. Titanoboa copies /boot/efi/EFI.
+install -d /boot/efi/EFI
 shopt -s nullglob
-for kdir in /usr/lib/modules/*; do
-    if [[ -f "${kdir}/vmlinuz" && ! -f "${kdir}/initramfs.img" ]]; then
-        kver="$(basename "${kdir}")"
-        export DRACUT_NO_XATTR=1
-        dracut --no-hostonly --kver "${kver}" --reproducible --add ostree \
-            -f "${kdir}/initramfs.img" || true
-        if [[ -f "${kdir}/initramfs.img" ]]; then
-            chmod 0600 "${kdir}/initramfs.img"
-        fi
+efi_trees=(/usr/lib/efi/*/*/EFI)
+if [[ "${#efi_trees[@]}" -eq 0 ]]; then
+    echo "No EFI trees found under /usr/lib/efi; Titanoboa cannot build an ISO." >&2
+    exit 1
+fi
+for efi_tree in "${efi_trees[@]}"; do
+    cp -av "${efi_tree}/." /boot/efi/EFI/
+done
+
+for efi_bin in shimx64.efi mmx64.efi grubx64.efi gcdx64.efi; do
+    if [[ ! -f "/boot/efi/EFI/fedora/${efi_bin}" ]]; then
+        echo "Missing /boot/efi/EFI/fedora/${efi_bin}" >&2
+        find /boot/efi /usr/lib/efi -iname '*.efi' | head -50 >&2 || true
+        exit 1
     fi
 done
 
-# Required bootloader bits for a hybrid live ISO.
-need_pkgs=()
-for pkg in grub2-efi-x64 grub2-pc-modules shim-x64 grub2-tools; do
-    if ! rpm -q "${pkg}" >/dev/null 2>&1; then
-        need_pkgs+=("${pkg}")
+# Rebuild every kernel initramfs with the live squashfs modules Titanoboa boots.
+export DRACUT_NO_XATTR=1
+for kdir in /usr/lib/modules/*; do
+    if [[ -f "${kdir}/vmlinuz" ]]; then
+        kver="$(basename "${kdir}")"
+        dracut --force --no-hostonly --kver "${kver}" --reproducible \
+            --add "dmsquash-live dmsquash-live-autooverlay ostree" \
+            -f "${kdir}/initramfs.img"
+        chmod 0600 "${kdir}/initramfs.img"
     fi
 done
-if [[ "${#need_pkgs[@]}" -gt 0 ]]; then
-    if command -v dnf5 >/dev/null 2>&1; then
-        dnf5 install -y "${need_pkgs[@]}" || true
-    else
-        dnf install -y "${need_pkgs[@]}" || true
-    fi
-fi
 
 echo "ISO contract prepared for ${IMAGE_NAME} (${ISO_LABEL})."
