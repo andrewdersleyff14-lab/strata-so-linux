@@ -56,8 +56,9 @@ if [[ -z "${INSTALLER}" ]]; then
     exit 1
 fi
 
-chmod +x "${INSTALLER}"
-IMAGE_NAME=silverblue "${INSTALLER}"
+# The akmods RPM tree is bind-mounted read-only, so run the installer with bash
+# instead of chmod +x on the mount.
+IMAGE_NAME=silverblue bash "${INSTALLER}"
 
 # Rebuild initramfs so the NVIDIA modules and Titanoboa ISO contract are present.
 export DRACUT_NO_XATTR=1
