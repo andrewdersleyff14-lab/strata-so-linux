@@ -94,9 +94,23 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           set -euo pipefail
-          sudo podman push \
+          push_with_retry() {
+            local src="$1"
+            local dest="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if sudo podman push "${src}" "${dest}"; then
+                return 0
+              fi
+              echo "Push of ${dest} failed on attempt ${attempt}; retrying..." >&2
+              sleep $((attempt * 20))
+            done
+            echo "Push of ${dest} failed after 5 attempts." >&2
+            return 1
+          }
+          push_with_retry \
             "${{ matrix.image }}:latest" \
             "${IMAGE_REGISTRY}/${{ matrix.image }}:latest"
-          sudo podman push \
+          push_with_retry \
             "${{ matrix.image }}:latest" \
             "${IMAGE_REGISTRY}/${{ matrix.image }}:${GITHUB_SHA}"

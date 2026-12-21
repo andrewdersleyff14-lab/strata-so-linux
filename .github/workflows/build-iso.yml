@@ -76,7 +76,16 @@ jobs:
       - name: Pull published image
         run: |
           set -euo pipefail
-          sudo podman pull "${IMAGE_REGISTRY}/${{ matrix.image }}:${{ steps.tag.outputs.tag }}"
+          image="${IMAGE_REGISTRY}/${{ matrix.image }}:${{ steps.tag.outputs.tag }}"
+          for attempt in 1 2 3 4 5; do
+            if sudo podman pull "${image}"; then
+              exit 0
+            fi
+            echo "Pull of ${image} failed on attempt ${attempt}; retrying..." >&2
+            sleep $((attempt * 20))
+          done
+          echo "Pull of ${image} failed after 5 attempts." >&2
+          exit 1
 
       # Titanoboa is Universal Blue's current live-ISO builder.
       # bootc-image-builder anaconda-iso is deprecated and broken on Fedora 45.
