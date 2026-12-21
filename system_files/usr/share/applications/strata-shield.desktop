@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Strata Shield
+Comment=Antivirus with ClamAV signatures and a local neural-network file-risk scorer
+Exec=strata-shield
+Icon=strata-shield
+Terminal=false
+Categories=System;Security;
+Keywords=antivirus;clamav;shield;malware;scan;
+StartupNotify=true

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Apps
+Comment=Run Windows apps in isolated Bottles sandboxes
+Exec=/usr/libexec/strata-open-bottles
+Icon=com.usebottles.bottles
+Terminal=false
+Categories=Utility;System;
+Keywords=windows;exe;wine;bottles;
+StartupNotify=true

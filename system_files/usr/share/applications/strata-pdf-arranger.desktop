@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PDF Arranger
+Comment=Merge, split, and reorder PDF pages
+Exec=/usr/libexec/strata-open-pdf-arranger
+Icon=com.github.jeromerobert.pdfarranger
+Terminal=false
+Categories=Office;
+Keywords=pdf;merge;split;reorder;arranger;
+MimeType=application/pdf;
+StartupNotify=true

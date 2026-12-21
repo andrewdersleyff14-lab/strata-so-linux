@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PDF
+Comment=Read and annotate PDF documents
+Exec=/usr/libexec/strata-open-pdf
+Icon=org.gnome.Papers
+Terminal=false
+Categories=Office;Viewer;
+Keywords=pdf;papers;reader;annotate;
+MimeType=application/pdf;
+StartupNotify=true

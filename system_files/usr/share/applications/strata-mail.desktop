@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+Comment=Email and calendar for Outlook, Microsoft 365, Gmail, and IMAP
+Exec=/usr/libexec/strata-open-mail
+Icon=org.mozilla.thunderbird
+Terminal=false
+Categories=Network;Email;Calendar;
+Keywords=mail;email;outlook;calendar;thunderbird;imap;
+MimeType=x-scheme-handler/mailto;message/rfc822;text/calendar;
+StartupNotify=true

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Compatibility wrapper: strata-update maps onto the strata helper.
+set -euo pipefail
+exec /usr/bin/strata update "$@"

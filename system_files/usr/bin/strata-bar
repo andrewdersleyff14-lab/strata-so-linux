@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+"""Launch the Strata command bar."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/strata")
+# Source-tree fallback for local development.
+src = Path(__file__).resolve().parents[2] / "src"
+if src.is_dir():
+    sys.path.insert(0, str(src))
+
+from strata.bar_app import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

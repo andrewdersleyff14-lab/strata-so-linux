@@ -1,0 +1,28 @@
+# Build outputs
+output/
+*.iso
+*.iso-CHECKSUM
+*.qcow2
+*.raw
+
+# Secrets — never commit signing keys
+cosign.key
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local image builder leftovers
+/var/
+*.log

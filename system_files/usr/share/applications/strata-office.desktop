@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Office
+Comment=Word, Excel, PowerPoint, and PDF editing with ONLYOFFICE
+Exec=/usr/libexec/strata-open-office
+Icon=org.onlyoffice.desktopeditors
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+Keywords=word;excel;powerpoint;office;docx;xlsx;pptx;onlyoffice;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/msword;application/vnd.ms-excel;application/vnd.ms-powerpoint;
+StartupNotify=true

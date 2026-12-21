@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Snapshots
+Comment=View, update, pin, and roll back Strata OS deployments
+Exec=strata-snapshots
+Icon=strata-snapshots
+Terminal=false
+Categories=System;Settings;
+Keywords=bootc;update;rollback;snapshot;ostree;
+StartupNotify=true

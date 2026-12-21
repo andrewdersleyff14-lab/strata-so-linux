@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Permissions
+Comment=Toggle Files, Network, Camera, Microphone, and hardware access for Flatpak apps
+Exec=/usr/libexec/strata-open-permissions
+Icon=com.github.tchx84.Flatseal
+Terminal=false
+Categories=System;Settings;Security;
+Keywords=flatpak;permissions;sandbox;flatseal;camera;microphone;
+StartupNotify=true

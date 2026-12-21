@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Steam
+Comment=Play games, including Windows games through Proton
+Exec=/usr/libexec/strata-open-steam
+Icon=com.valvesoftware.Steam
+Terminal=false
+Categories=Game;
+Keywords=steam;games;proton;
+StartupNotify=true

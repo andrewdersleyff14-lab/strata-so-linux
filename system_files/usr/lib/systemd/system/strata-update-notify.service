@@ -1,0 +1,7 @@
+[Unit]
+Description=Notify when a Strata OS update is staged
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/strata-update-notify
