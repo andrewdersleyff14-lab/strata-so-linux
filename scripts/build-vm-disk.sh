@@ -18,11 +18,12 @@ if [[ "${MODE}" != "release" && "${MODE}" != "ci" ]]; then
 fi
 
 mkdir -p "${OUT_DIR}"
+OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 WORK="$(mktemp -d)"
 cleanup() { rm -rf "${WORK}"; }
 trap cleanup EXIT
 
-CONFIG_ARGS=()
+BLUEPRINT_ARGS=()
 if [[ "${MODE}" == "ci" ]]; then
     CI_PASSWORD="${STRATA_CI_PASSWORD:-}"
     if [[ -z "${CI_PASSWORD}" ]]; then
@@ -35,19 +36,8 @@ name = "strata-ci"
 password = "${CI_PASSWORD}"
 groups = ["wheel"]
 EOF
-    CONFIG_ARGS=(-v "${WORK}/config.toml:/config.toml:ro")
+    BLUEPRINT_ARGS=(--blueprint /config.toml)
 fi
-
-# A modest build size keeps the runner disk usable. The finished disk is
-# resized to 65 GiB and the guest grows the root filesystem on first boot.
-cat > "${WORK}/disk.toml" <<'EOF'
-[disk]
-image_size = 21474836480
-EOF
-if [[ "${MODE}" == "ci" ]]; then
-    cat "${WORK}/config.toml" >> "${WORK}/disk.toml"
-fi
-CONFIG_ARGS=(-v "${WORK}/disk.toml:/config.toml:ro")
 
 BUILDER_IMAGE="${BOOTC_IMAGE_BUILDER:-quay.io/centos-bootc/bootc-image-builder:latest}"
 sudo podman pull "${BUILDER_IMAGE}"
@@ -55,17 +45,30 @@ sudo podman pull "${BUILDER_IMAGE}"
 sudo rm -rf "${OUT_DIR}/bib"
 mkdir -p "${OUT_DIR}/bib"
 
-sudo podman run --rm --privileged --pull=newer \
-    --security-opt label=type:unconfined_t \
-    "${CONFIG_ARGS[@]}" \
-    -v "${OUT_DIR}/bib:/output" \
-    -v /var/lib/containers/storage:/var/lib/containers/storage \
+# image-builder is the current CLI inside the bootc-image-builder container.
+# Bind mounts must be absolute: a relative path with a slash is treated as a
+# named volume. Build at 30 GiB so the runner disk stays usable, then resize
+# the virtual disk to 65 GiB. The guest grows the root filesystem on first boot.
+RUN_ARGS=(
+    --rm --privileged --pull=newer
+    --security-opt label=type:unconfined_t
+    -v "${OUT_DIR}/bib:/output"
+    -v /var/lib/containers/storage:/var/lib/containers/storage
+)
+if [[ "${MODE}" == "ci" ]]; then
+    RUN_ARGS+=(-v "${WORK}/config.toml:/config.toml:ro")
+fi
+
+sudo podman run "${RUN_ARGS[@]}" \
+    --entrypoint image-builder \
     "${BUILDER_IMAGE}" \
-    --local \
-    --type qcow2 \
-    --rootfs btrfs \
-    --use-librepo=True \
-    "${IMAGE_REF}"
+    build qcow2 \
+    --bootc-ref "${IMAGE_REF}" \
+    --bootc-target-ref "${IMAGE_REF}" \
+    --bootc-default-fs btrfs \
+    --image-size "30 GiB" \
+    --output-dir /output \
+    "${BLUEPRINT_ARGS[@]}"
 
 QCOW="$(sudo find "${OUT_DIR}/bib" -name '*.qcow2' | head -n 1)"
 if [[ -z "${QCOW}" ]]; then
