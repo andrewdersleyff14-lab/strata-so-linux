@@ -80,6 +80,9 @@ fi
 RAW_QCOW="${OUT_DIR}/strata-os-vm-${MODE}.qcow2"
 sudo cp "${QCOW}" "${RAW_QCOW}"
 sudo qemu-img resize "${RAW_QCOW}" 65G
+# The builder leaves the backup GPT at the old end of the disk. Move it and
+# grow the root filesystem so the 65 GiB virtual disk is actually usable.
+bash scripts/grow-vm-disk.sh "${RAW_QCOW}"
 
 if [[ "${MODE}" == "release" ]]; then
     VDI="${OUT_DIR}/strata-os-vm-ai-test.vdi"

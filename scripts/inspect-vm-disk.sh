@@ -18,19 +18,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sudo modprobe nbd max_part=8
+sudo modprobe nbd max_part=16
+sudo modprobe btrfs || true
 sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
 sudo qemu-nbd --connect="${NBD}" "${DISK}"
-sleep 1
-sudo partprobe "${NBD}" || true
+for _ in 1 2 3 4 5 6 7 8; do
+    sudo partprobe "${NBD}" || true
+    if [[ -b "${NBD}p4" || -b "${NBD}p3" ]]; then
+        break
+    fi
+    sleep 1
+done
 
 ROOT_PART=""
-for part in "${NBD}p3" "${NBD}p2" "${NBD}p4" "${NBD}p1"; do
+ROOT_SIZE=0
+for part in "${NBD}p1" "${NBD}p2" "${NBD}p3" "${NBD}p4" "${NBD}p5"; do
     if [[ -b "${part}" ]]; then
         fstype="$(sudo blkid -o value -s TYPE "${part}" || true)"
         if [[ "${fstype}" == "btrfs" || "${fstype}" == "xfs" || "${fstype}" == "ext4" ]]; then
-            ROOT_PART="${part}"
-            break
+            size="$(sudo blockdev --getsize64 "${part}")"
+            if [[ "${size}" -gt "${ROOT_SIZE}" ]]; then
+                ROOT_PART="${part}"
+                ROOT_SIZE="${size}"
+            fi
         fi
     fi
 done
