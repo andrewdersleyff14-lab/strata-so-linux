@@ -1,33 +1,19 @@
 # Try the AI controls in a VirtualBox VM
 
-This page is for a disposable Strata OS VM. It switches that VM to a test image named `ai-test`. It does not change the normal `latest` image.
+This page is for the ready-made VirtualBox disk. That disk already boots `ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test`. You do not need to install from the live ISO, and you do not need to run `bootc switch` before the first test.
 
-## Switch the VM to the test image
+Attach the disk with the [VirtualBox guide](VIRTUALBOX-GUIDE.md). Create your own user on first boot. There is no shared default password.
+
+## Confirm the test image
 
 Open Terminal and run:
-
-```bash
-sudo bootc switch ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test
-```
-
-Enter your password if asked. Then reboot:
-
-```bash
-sudo reboot
-```
-
-After the VM starts again, confirm the test image:
 
 ```bash
 bootc status
 cat /usr/share/strata/image-info.json
 ```
 
-`image-info.json` should say `"image-tag": "ai-test"`.
-
-`strata update` and the automatic update timer follow the image the VM is currently using. While you are on `ai-test`, they stay on `ai-test`. They do not move the normal `latest` image.
-
-If the switch is refused, the VM's container signature policy did not accept that image. Stop and keep the current system. Do not disable the signature policy.
+`bootc status` should show `strata-os-vm:ai-test`. `image-info.json` should say `"image-tag": "ai-test"`.
 
 ## Checklist
 
@@ -49,19 +35,28 @@ strata-ai input off
 
 6. Open **Files** and **Terminal** from the dock. Open **Strata Learning**. The event count should go up. Alt-tab alone should not count as a new launch.
 7. On the learning screen, click **Pause**. Open another app. The paused learner should not record it. Click **Erase learned data**.
-8. Go back to the normal image:
+
+## Switch images later
+
+The disk is a real bootc install, so updates, rollback, and `bootc switch` work after you have a user account.
+
+To try the normal image:
 
 ```bash
 sudo bootc switch ghcr.io/andrewdersleyff14-lab/strata-os-vm:latest
 sudo reboot
 ```
 
-To undo the test image without switching channels, use the previous deployment:
+To return to the test image:
 
 ```bash
-strata rollback
+sudo bootc switch ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test
 sudo reboot
 ```
+
+If a switch is refused, the VM's container signature policy did not accept that image. Stop and keep the current system. Do not disable the signature policy.
+
+`strata update` and the automatic update timer follow the image the VM is currently using.
 
 ## If something fails
 

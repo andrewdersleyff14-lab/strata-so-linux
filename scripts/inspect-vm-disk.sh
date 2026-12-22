@@ -1,0 +1,78 @@
+#!/bin/bash
+# Mount a bootc qcow2 and check users / bootc layout.
+set -euo pipefail
+
+DISK="${1:-}"
+EXPECT="${2:-}"
+if [[ -z "${DISK}" || ! -f "${DISK}" ]]; then
+    echo "usage: inspect-vm-disk.sh DISK.qcow2 [--expect-no-user|--expect-ci-user]" >&2
+    exit 1
+fi
+
+NBD="${STRATA_NBD:-/dev/nbd0}"
+MNT="$(mktemp -d)"
+cleanup() {
+    sudo umount "${MNT}" >/dev/null 2>&1 || true
+    sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
+    rmdir "${MNT}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+sudo modprobe nbd max_part=8
+sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
+sudo qemu-nbd --connect="${NBD}" "${DISK}"
+sleep 1
+sudo partprobe "${NBD}" || true
+
+ROOT_PART=""
+for part in "${NBD}p3" "${NBD}p2" "${NBD}p4" "${NBD}p1"; do
+    if [[ -b "${part}" ]]; then
+        fstype="$(sudo blkid -o value -s TYPE "${part}" || true)"
+        if [[ "${fstype}" == "btrfs" || "${fstype}" == "xfs" || "${fstype}" == "ext4" ]]; then
+            ROOT_PART="${part}"
+            break
+        fi
+    fi
+done
+if [[ -z "${ROOT_PART}" ]]; then
+    echo "Could not find a root partition on ${DISK}" >&2
+    sudo fdisk -l "${NBD}" >&2 || true
+    exit 1
+fi
+
+sudo mount "${ROOT_PART}" "${MNT}"
+if [[ ! -d "${MNT}/ostree/deploy" ]]; then
+    echo "Disk is not an ostree/bootc deployment" >&2
+    sudo ls -la "${MNT}" >&2 || true
+    exit 1
+fi
+
+PASSWD="$(sudo find "${MNT}/ostree/deploy" -path '*/etc/passwd' | head -n 1)"
+if [[ -z "${PASSWD}" ]]; then
+    echo "No deployment passwd file found" >&2
+    exit 1
+fi
+
+echo "Deployment passwd: ${PASSWD}"
+sudo awk -F: '$3 >= 1000 { print }' "${PASSWD}" || true
+
+if [[ "${EXPECT}" == "--expect-no-user" ]]; then
+    if sudo awk -F: '$3 >= 1000 { found=1 } END { exit found ? 0 : 1 }' "${PASSWD}"; then
+        echo "Release disk contains an interactive user; refusing to publish it." >&2
+        exit 1
+    fi
+    echo "Release disk has no interactive user."
+elif [[ "${EXPECT}" == "--expect-ci-user" ]]; then
+    if ! sudo grep -q '^strata-ci:' "${PASSWD}"; then
+        echo "CI disk is missing the strata-ci user." >&2
+        exit 1
+    fi
+    echo "CI disk has the temporary strata-ci user."
+fi
+
+# EFI boot files should be present for VirtualBox EFI.
+if [[ -d "${MNT}/boot/efi/EFI" ]] || sudo find "${MNT}" -iname 'grubx64.efi' | grep -q .; then
+    echo "EFI boot files are present."
+else
+    echo "WARNING: EFI boot files were not obvious on the mounted sysroot." >&2
+fi

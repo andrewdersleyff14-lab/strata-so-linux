@@ -66,7 +66,7 @@ chmod 0755 /usr/bin/strata /usr/bin/strata-bar /usr/bin/strata-snapshots \
     /usr/bin/strata-update /usr/bin/strata-shield /usr/bin/strata-shield-watch \
     /usr/bin/strata-ai /usr/bin/strata-ai-panel /usr/bin/strata-learn \
     /usr/bin/strata-learn-panel /usr/bin/strata-ai-approve \
-    /usr/bin/strata-ai-indicator /usr/libexec/strata-* || true
+    /usr/bin/strata-ai-indicator /usr/libexec/strata-grow-root /usr/libexec/strata-* || true
 find /usr/libexec -maxdepth 1 -name 'strata-*' -exec chmod 0755 {} +
 
 # Clean caches left by dnf.

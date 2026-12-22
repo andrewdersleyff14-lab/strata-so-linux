@@ -6,6 +6,17 @@ set -ouex pipefail
 # Mail, Papers, and PDF Arranger) if the image build could not preinstall them.
 systemctl enable strata-flatpak-setup.service
 
+# First boot of a preinstalled disk has no user yet. Keep GNOME Initial Setup
+# available so the owner creates their own account. Do not add a default user.
+if [[ -f /etc/gdm/custom.conf ]]; then
+    if grep -q '^InitialSetupEnable=' /etc/gdm/custom.conf; then
+        sed -i 's/^InitialSetupEnable=.*/InitialSetupEnable=True/' /etc/gdm/custom.conf
+    fi
+fi
+
+# Grow the installed root filesystem to the virtual disk on first boot.
+systemctl enable strata-grow-root.service
+
 # Stage OS updates in the background. Previous deployments stay in GRUB.
 systemctl enable bootc-fetch-apply-updates.timer || true
 systemctl enable strata-update-notify.timer || true

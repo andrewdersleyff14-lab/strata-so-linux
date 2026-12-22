@@ -1,0 +1,44 @@
+#!/bin/bash
+# Grow the root partition and filesystem to fill the virtual disk.
+# Safe to run more than once. Does nothing when the disk is already full size.
+set -euo pipefail
+
+root_source="$(findmnt -n -o SOURCE / || true)"
+root_source="${root_source%%\[*}"
+if [[ -z "${root_source}" || ! -b "${root_source}" ]]; then
+    echo "strata-grow-root: root device not found (${root_source:-empty})" >&2
+    exit 0
+fi
+
+disk=""
+partnum=""
+if [[ "${root_source}" =~ ^(/dev/[a-z]+[0-9]*[a-z]*)([0-9]+)$ ]]; then
+    disk="${BASH_REMATCH[1]}"
+    partnum="${BASH_REMATCH[2]}"
+elif [[ "${root_source}" =~ ^(/dev/nvme[0-9]+n[0-9]+)p([0-9]+)$ ]]; then
+    disk="${BASH_REMATCH[1]}"
+    partnum="${BASH_REMATCH[2]}"
+elif [[ "${root_source}" =~ ^(/dev/vd[a-z]+)([0-9]+)$ ]]; then
+    disk="${BASH_REMATCH[1]}"
+    partnum="${BASH_REMATCH[2]}"
+fi
+
+if [[ -n "${disk}" && -n "${partnum}" && -b "${disk}" ]]; then
+    growpart "${disk}" "${partnum}" || true
+fi
+
+fstype="$(findmnt -n -o FSTYPE / || true)"
+case "${fstype}" in
+    btrfs)
+        btrfs filesystem resize max /
+        ;;
+    xfs)
+        xfs_growfs /
+        ;;
+    ext4)
+        resize2fs "${root_source}"
+        ;;
+    *)
+        echo "strata-grow-root: no grow method for ${fstype:-unknown}" >&2
+        ;;
+esac

@@ -20,6 +20,9 @@ PACKAGES=(
     libsecret
     ydotool
     gnome-screenshot
+    gnome-initial-setup
+    cloud-utils-growpart
+    at-spi2-core
 )
 
 # dash-to-dock gives the bottom dock. Install if the RPM exists in the repos.

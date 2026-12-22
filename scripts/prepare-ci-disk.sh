@@ -1,0 +1,67 @@
+#!/bin/bash
+# Turn a CI qcow2 into an autologin test disk. Never run this on the release disk.
+set -euo pipefail
+
+DISK="${1:-}"
+TEST_SCRIPT="${2:-scripts/guest-desktop-test.py}"
+if [[ -z "${DISK}" || ! -f "${DISK}" ]]; then
+    echo "usage: prepare-ci-disk.sh DISK.qcow2 [guest-test.py]" >&2
+    exit 1
+fi
+
+NBD="${STRATA_NBD:-/dev/nbd0}"
+MNT="$(mktemp -d)"
+cleanup() {
+    sudo umount "${MNT}" >/dev/null 2>&1 || true
+    sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
+    rmdir "${MNT}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+sudo modprobe nbd max_part=8
+sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
+sudo qemu-nbd --connect="${NBD}" "${DISK}"
+sleep 1
+sudo partprobe "${NBD}" || true
+
+ROOT_PART=""
+for part in "${NBD}p3" "${NBD}p2" "${NBD}p4"; do
+    if [[ -b "${part}" ]]; then
+        fstype="$(sudo blkid -o value -s TYPE "${part}" || true)"
+        if [[ "${fstype}" == "btrfs" || "${fstype}" == "xfs" || "${fstype}" == "ext4" ]]; then
+            ROOT_PART="${part}"
+            break
+        fi
+    fi
+done
+if [[ -z "${ROOT_PART}" ]]; then
+    echo "Could not find CI root partition" >&2
+    exit 1
+fi
+sudo mount "${ROOT_PART}" "${MNT}"
+
+DEPLOY_ETC="$(sudo find "${MNT}/ostree/deploy" -path '*/etc' -type d | head -n 1)"
+if [[ -z "${DEPLOY_ETC}" ]]; then
+    echo "Could not find deployment /etc" >&2
+    exit 1
+fi
+
+sudo install -d "${DEPLOY_ETC}/gdm" "${DEPLOY_ETC}/polkit-1/rules.d" "${MNT}/var/lib/strata-ci"
+sudo tee "${DEPLOY_ETC}/gdm/custom.conf" >/dev/null <<'EOF'
+[daemon]
+AutomaticLoginEnable=True
+AutomaticLogin=strata-ci
+InitialSetupEnable=False
+EOF
+
+sudo tee "${DEPLOY_ETC}/polkit-1/rules.d/49-strata-ci.rules" >/dev/null <<'EOF'
+// CI-only rule. This file is not placed on the download disk.
+polkit.addRule(function(action, subject) {
+    if (action.id == "os.strata.ai.admin" && subject.user == "strata-ci") {
+        return polkit.Result.YES;
+    }
+});
+EOF
+
+sudo install -m 0755 "${TEST_SCRIPT}" "${MNT}/var/lib/strata-ci/guest-desktop-test.py"
+echo "CI disk prepared."

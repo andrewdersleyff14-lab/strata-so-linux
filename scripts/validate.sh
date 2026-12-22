@@ -18,7 +18,8 @@ done < <(find build_files scripts -type f -name '*.sh' -print0)
 # Also syntax-check extensionless shell launchers.
 for script in system_files/usr/bin/strata system_files/usr/bin/strata-update \
     system_files/usr/libexec/strata-flatpak-setup \
-    system_files/usr/libexec/strata-update-notify; do
+    system_files/usr/libexec/strata-update-notify \
+    system_files/usr/libexec/strata-grow-root; do
     bash -n "${script}"
 done
 
@@ -28,7 +29,8 @@ if command -v shellcheck >/dev/null 2>&1; then
         system_files/usr/bin/strata \
         system_files/usr/bin/strata-update \
         system_files/usr/libexec/strata-flatpak-setup \
-        system_files/usr/libexec/strata-update-notify
+        system_files/usr/libexec/strata-update-notify \
+        system_files/usr/libexec/strata-grow-root
 else
     echo "shellcheck is not installed; skipped" >&2
 fi
@@ -50,6 +52,8 @@ python3 -m py_compile src/strata/*.py src/strata_shield/*.py src/strata_ai/*.py 
     system_files/usr/libexec/strata-learn-train \
     system_files/usr/libexec/strata-learn-watch \
     system_files/usr/libexec/strata-ai-admin \
+    scripts/boot-vm-disk.py \
+    scripts/guest-desktop-test.py \
     system_files/usr/libexec/strata-open-permissions \
     system_files/usr/libexec/strata-open-bottles \
     system_files/usr/libexec/strata-open-steam \
