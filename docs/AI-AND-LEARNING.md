@@ -14,12 +14,12 @@ Strata can let an AI operate the computer **alongside you**. Nothing is switched
 ## How to plug in an AI
 
 1. Open **Strata AI** from the app grid, or press `Ctrl+K` and type `open ai`.
-2. Type the name you will use for that client, for example `cursor`.
+2. Type the name you will use for that client, for example `cursor`. Use letters, numbers, dots, underscores, or hyphens.
 3. Choose a level:
    - **look** — the AI can see status, files, and the screen, but cannot change anything.
-   - **ask** — each change shows a desktop dialog: which AI, which action, and the exact arguments. **Allow once** or **Deny**. Closing the dialog, waiting too long, or having no screen counts as Deny.
+   - **ask** — each change should show a desktop dialog: which AI, which action, and the exact arguments. **Allow once** or **Deny**. Closing the dialog, waiting too long, pressing Stop, or having no screen counts as Deny.
    - **full** — the AI can act, including admin actions, without asking each time.
-4. Click **Grant**. Copy the token that appears. The AI needs that token. A client cannot get another client's access just by claiming its name.
+4. Click **Grant**. The system asks for admin authentication. Copy the token that appears. It is shown only once.
 5. Point the AI client at:
 
 ```bash
@@ -28,7 +28,7 @@ strata-ai mcp --client cursor --token THE-TOKEN
 
 The client talks over local stdio using MCP newline-delimited JSON. Strata does **not** open a network port.
 
-The token stops a different program from using `--client cursor` without the secret. It does **not** protect you if you paste the token into a chat, or if an AI with full terminal access can read files you left lying around.
+The grant belongs to the logged-in owner. The stored file holds only a hash of the token, and that hash file is readable so the MCP server can check the token without being able to recover it. A client cannot get another client's access just by claiming its name. The token does **not** protect you if you paste it into a chat, or if an AI with full terminal access can read files you left lying around.
 
 To use the command-bar assistant, switch it on in Strata AI, then type `ask open files`.
 
@@ -41,26 +41,32 @@ To use the command-bar assistant, switch it on in Strata AI, then type `ask open
 
 Grant **full** only to an AI you trust. Full control can update the system, change services, and run commands.
 
-An AI cannot raise its own level through a tool. Grants are changed only by you, through Strata AI or `strata-ai grant`, which asks for admin authentication on the installed system.
+An AI cannot raise its own level through a tool. Grants live in a root-owned folder for your user id and change only through the admin helper.
 
-If you give an AI **full terminal access**, it can still do a lot as your user: delete your files, run programs, and try to interfere with user-owned files. It should not be able to rewrite the root-owned grant store. OS rollback does not restore deleted personal files.
+If you give an AI **full terminal access**, it runs as **your user**. It can delete your files, run programs, write the Stop file, or clear it. It should not be able to rewrite the root-owned grant store. OS rollback does not restore deleted personal files.
 
 ## How to stop an AI
+
+Stop does not ask for a password.
 
 - Press `Ctrl+K` and type `stop ai`, or
 - Use the on-screen **Stop** indicator while an AI is acting, or
 - Open **Strata AI** and click **Stop AI now**, or
 - Run `strata-ai stop`.
 
-Stop asks a running command and its child processes to exit, then force-kills that process group. If an action already started a **pkexec** admin helper, that privileged child may keep running until it finishes or you authenticate and stop it yourself. Strata cannot always kill a root process from your user session.
+Stop writes a flag in your home folder, asks a running command and its child processes to exit, then force-kills that process group. An open approval dialog should close and refuse the action. The assistant loop should stop at the next check.
 
-Resume later with `strata-ai resume`.
+If an action already started a **pkexec** admin helper, that privileged child may keep running until it finishes or you stop it yourself. Strata cannot always kill a root process from your user session.
+
+Resume later with `strata-ai resume`. Resume is an owner action. An AI with full terminal access, running as you, can still touch that user-owned flag.
 
 ## Mouse, keyboard, and screenshots
 
-Desktop input is **off** until you run `strata-ai input on`. Then the AI can click, type, press keys, and scroll through `ydotool`, if that daemon can reach the virtual input device. GNOME Wayland may still block some injection.
+Desktop input is **off** until you run `strata-ai input on`. That starts the `ydotoold` user service. Turning input off stops it. The daemon socket is private to your session. Access to the virtual input device is meant for the logged-in user, not every process on the machine.
 
-Screenshots use `gnome-screenshot` or the GNOME Shell screenshot service that ships with the image.
+Then the AI can click, type, press keys, and scroll through `ydotool` 1.0.4 commands, if the daemon can open the virtual input device. This has not been proven on a booted GNOME Wayland desktop in this change. GNOME may still block some injection.
+
+Screenshots try `gnome-screenshot` or the GNOME Shell screenshot service that ships with the image. That path has not been proven on a booted desktop in this change.
 
 ## Snapshots and deleted files
 
@@ -70,9 +76,11 @@ Before a system-level change, Strata tries to pin the current OS deployment. Tha
 
 1. Open **Strata Learning**.
 2. The screen shows events, measured accuracy, and a baseline scored on the same held-out examples.
-3. **Pause** stops recording and training. **Erase learned data** deletes the learned files on this machine.
+3. **Pause** stops recording and training, including the desktop extension writing focus files. **Erase learned data** deletes the learned files, including the focus and launch records.
 
-Unusual-behaviour checks learn typical load for this PC after enough samples. Until then they use simple high-load limits.
+The GNOME Shell extension records a desktop app id on focus changes and separately on new windows, so alt-tab is not counted as a launch. This recording path has not been proven on a booted desktop in this change.
+
+Unusual-behaviour checks learn typical load for this PC after enough samples. Until then they use simple high-load limits. A failed service is recorded when it first appears, not every few seconds.
 
 ## Getting this on a machine you already installed
 

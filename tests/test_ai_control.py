@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
 import unittest
@@ -11,18 +10,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from layout import clear_temp_layout, use_temp_layout
 
 
 class AiControlTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        self.user_home = Path(self.tmp.name) / "home"
-        self.user_home.mkdir()
-        os.environ["STRATA_AI_HOME"] = str(Path(self.tmp.name) / "ai")
-        os.environ["STRATA_AI_USER_HOME"] = str(self.user_home)
-        os.environ["STRATA_AI_KEYRING"] = "memory"
-        os.environ["STRATA_LEARN_HOME"] = str(Path(self.tmp.name) / "learn")
-        os.environ["STRATA_AI_CONFIRM"] = "deny"
+        layout = use_temp_layout(Path(self.tmp.name))
+        self.user_home = layout["user_home"]
         from strata_ai.activity import clear_stop
         from strata_ai.permissions import PermissionStore
 
@@ -30,6 +27,7 @@ class AiControlTests(unittest.TestCase):
         self.store = PermissionStore()
 
     def tearDown(self) -> None:
+        clear_temp_layout()
         self.tmp.cleanup()
 
     def test_nothing_connects_by_default(self) -> None:
@@ -123,9 +121,10 @@ class AiControlTests(unittest.TestCase):
 class LearnTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["STRATA_LEARN_HOME"] = self.tmp.name
+        use_temp_layout(Path(self.tmp.name))
 
     def tearDown(self) -> None:
+        clear_temp_layout()
         self.tmp.cleanup()
 
     def _seed(self) -> None:
@@ -177,8 +176,6 @@ class LearnTests(unittest.TestCase):
         self.assertTrue(first["ok"], first)
         saved = store.load_model()
         self.assertIsNotNone(saved)
-        # Force a worse candidate by writing a high saved accuracy, then training
-        # a deliberately tiny run that cannot beat it.
         payload = saved.to_dict()
         original = store.evaluate(saved, store._dataset()[0][max(1, int(len(store._dataset()[0]) * 0.75)):] or store._dataset()[0][-1:])
         payload["accuracy"] = original
@@ -191,13 +188,16 @@ class LearnTests(unittest.TestCase):
 
     def test_erase_clears_state(self) -> None:
         from strata_learn.events import load_events
+        from strata_learn.paths import focus_path
         from strata_learn.store import LearnStore
 
         self._seed()
+        focus_path().write_text("org.gnome.Nautilus\n", encoding="utf-8")
         store = LearnStore()
         store.train(epochs=10)
         store.erase()
         self.assertEqual(load_events(), [])
+        self.assertFalse(focus_path().exists())
         self.assertIsNone(LearnStore().load_model())
 
 

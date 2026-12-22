@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
+
+from strata_ai.paths import learn_home
 
 
 def home_dir() -> Path:
-    override = os.environ.get("STRATA_LEARN_HOME")
-    if override:
-        return Path(override)
-    return Path.home() / ".local/share/strata-learn"
+    return learn_home()
 
 
 def ensure_home() -> Path:
@@ -33,3 +31,11 @@ def metrics_path() -> Path:
 
 def pause_path() -> Path:
     return home_dir() / "PAUSED"
+
+
+def focus_path() -> Path:
+    return home_dir() / "focus-app"
+
+
+def launch_path() -> Path:
+    return home_dir() / "launches.jsonl"

@@ -63,6 +63,16 @@ def main(argv: list[str] | None = None) -> int:
         window.present()
         GLib.timeout_add_seconds(max(args.timeout, 1), lambda: finish(False) or False)
 
+        def watch_stop() -> bool:
+            from strata_ai.activity import stop_requested
+
+            if stop_requested():
+                finish(False)
+                return False
+            return True
+
+        GLib.timeout_add(200, watch_stop)
+
     app.connect("activate", on_activate)
     app.run(None)
     return 0 if decision["allow"] else 1

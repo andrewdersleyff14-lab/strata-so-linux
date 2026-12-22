@@ -106,7 +106,10 @@ class AiPanel:
         level = LEVELS[1:][self.level.get_selected()]
         token = self.store.set_level(client, level)
         if token:
-            self.status.set_text(f"Granted {client}. Token (copy now): {token}")
+            self.status.set_text(
+                f"Granted {client}. Token shown once: {token}. "
+                f"Start the client with: strata-ai mcp --client {client} --token {token}"
+            )
         self.refresh_log()
 
     def refresh_log(self) -> None:

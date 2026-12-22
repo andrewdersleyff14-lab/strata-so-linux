@@ -1,7 +1,7 @@
 """Store the owner's cloud API key in the system keyring.
 
 The key is never written into the image, the git repo, or the activity log.
-Tests can use STRATA_AI_KEYRING=memory.
+Tests may switch the store to memory through use_memory().
 """
 
 from __future__ import annotations
@@ -13,10 +13,18 @@ import subprocess
 SERVICE = "strata-ai"
 ACCOUNT = "cloud-api-key"
 _MEMORY: dict[str, str] = {}
+_MEMORY_MODE = False
+
+
+def use_memory(enabled: bool = True) -> None:
+    global _MEMORY_MODE
+    _MEMORY_MODE = bool(enabled)
+    if not enabled:
+        _MEMORY.clear()
 
 
 def _memory_mode() -> bool:
-    return os.environ.get("STRATA_AI_KEYRING") == "memory"
+    return _MEMORY_MODE
 
 
 def store_api_key(secret: str) -> None:

@@ -63,8 +63,10 @@ def main(argv: list[str] | None = None) -> int:
         token = store.set_level(args.client, args.level)
         print(f"{args.client} is now {args.level}")
         if token:
-            print("Give this token to that AI client. It is shown only now:")
+            print("This token is shown only now. Copy it into that AI client.")
             print(token)
+            print("Start the client with:")
+            print(f"strata-ai mcp --client {args.client} --token {token}")
         return 0
     if args.command == "revoke":
         store.set_level(args.client, "off")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import selectors
 import shutil
 import signal
 import subprocess
@@ -13,17 +14,14 @@ from typing import Any, Callable
 
 from strata_ai.activity import StopRequested, check_stop, clear_acting, log_event, set_acting, stop_requested
 from strata_ai.confirm import confirm_action
-from strata_ai.paths import protected_roots
+from strata_ai.paths import protected_roots, user_home, ydotool_socket
 from strata_ai.permissions import SYSTEM_TOOLS, PermissionStore
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
 
 
 def _home() -> Path:
-    override = os.environ.get("STRATA_AI_USER_HOME")
-    if override:
-        return Path(override)
-    return Path.home()
+    return user_home()
 
 
 def _kill_group(pid: int) -> None:
@@ -44,37 +42,66 @@ def _kill_group(pid: int) -> None:
         pass
 
 
-def _run(command: list[str], timeout: int = 30) -> dict[str, Any]:
+def _run(command: list[str], timeout: int = 30, env: dict[str, str] | None = None) -> dict[str, Any]:
     check_stop()
     proc = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
         start_new_session=True,
+        env=env,
     )
+    assert proc.stdout and proc.stderr
+    os.set_blocking(proc.stdout.fileno(), False)
+    os.set_blocking(proc.stderr.fileno(), False)
+    selector = selectors.DefaultSelector()
+    selector.register(proc.stdout, selectors.EVENT_READ, "stdout")
+    selector.register(proc.stderr, selectors.EVENT_READ, "stderr")
+    chunks = {"stdout": bytearray(), "stderr": bytearray()}
+    caps = {"stdout": 8000, "stderr": 4000}
     deadline = time.monotonic() + timeout
-    while proc.poll() is None:
-        if stop_requested():
-            _kill_group(proc.pid)
-            proc.wait(timeout=2)
-            if proc.stdout:
-                proc.stdout.close()
-            if proc.stderr:
-                proc.stderr.close()
-            raise StopRequested("Stopped by the owner.")
-        if time.monotonic() > deadline:
-            _kill_group(proc.pid)
-            proc.wait(timeout=2)
-            raise RuntimeError(f"Command timed out: {' '.join(command)}")
-        time.sleep(0.05)
-    stdout, stderr = proc.communicate()
+
+    def _read_ready() -> None:
+        for key, _mask in selector.select(0.05):
+            try:
+                data = key.fileobj.read(4096)
+            except BlockingIOError:
+                continue
+            if not data:
+                continue
+            bucket = chunks[key.data]
+            bucket.extend(data)
+            if len(bucket) > caps[key.data]:
+                del bucket[: len(bucket) - caps[key.data]]
+
+    try:
+        while proc.poll() is None:
+            if stop_requested():
+                _kill_group(proc.pid)
+                proc.wait(timeout=2)
+                raise StopRequested("Stopped by the owner.")
+            if time.monotonic() > deadline:
+                _kill_group(proc.pid)
+                proc.wait(timeout=2)
+                raise RuntimeError(f"Command timed out: {' '.join(command)}")
+            _read_ready()
+        while selector.select(0):
+            before = len(chunks["stdout"]) + len(chunks["stderr"])
+            _read_ready()
+            if len(chunks["stdout"]) + len(chunks["stderr"]) == before:
+                break
+    finally:
+        selector.close()
+        proc.stdout.close()
+        proc.stderr.close()
     check_stop()
+    stdout = chunks["stdout"].decode("utf-8", errors="replace")
+    stderr = chunks["stderr"].decode("utf-8", errors="replace")
     return {
         "ok": proc.returncode == 0,
         "code": proc.returncode,
-        "stdout": (stdout or "")[-8000:],
-        "stderr": (stderr or "")[-4000:],
+        "stdout": stdout[-8000:],
+        "stderr": stderr[-4000:],
     }
 
 
@@ -112,7 +139,7 @@ def trash_path(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise RuntimeError(f"Path does not exist: {path}")
     gio = shutil.which("gio")
-    if gio and not os.environ.get("STRATA_AI_USER_HOME"):
+    if gio and user_home() == Path.home():
         result = _run([gio, "trash", str(path)])
         if result["ok"]:
             return {"ok": True, "method": "trash", "path": str(path)}
@@ -364,25 +391,33 @@ class ToolRuntime:
             "error": "No screenshot tool produced a file. The image ships gnome-screenshot and the GNOME Shell screenshot D-Bus API.",
         }
 
+    def _ydotool_env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        env["YDOTOOL_SOCKET"] = str(ydotool_socket())
+        return env
+
     def _input_ready(self) -> dict[str, Any] | None:
         if not self.permissions.input_enabled():
             return {"ok": False, "error": "Desktop input is off. The owner must turn it on in Strata AI."}
-        if not shutil.which("ydotool"):
+        if not Path("/usr/bin/ydotool").is_file() and not shutil.which("ydotool"):
             return {"ok": False, "error": "ydotool is not installed."}
+        if not ydotool_socket().exists():
+            return {"ok": False, "error": "The ydotool daemon is not running. Turn desktop input on again."}
         return None
 
     def desktop_click(self, x: int, y: int) -> dict[str, Any]:
         blocked = self._input_ready()
         if blocked:
             return blocked
-        _run(["ydotool", "mousemove", "--absolute", str(x), str(y)])
-        return _run(["ydotool", "click", "1"])
+        env = self._ydotool_env()
+        _run(["/usr/bin/ydotool", "mousemove", "--absolute", "-x", str(x), "-y", str(y)], env=env)
+        return _run(["/usr/bin/ydotool", "click", "0xC0"], env=env)
 
     def desktop_type(self, text: str) -> dict[str, Any]:
         blocked = self._input_ready()
         if blocked:
             return blocked
-        return _run(["ydotool", "type", text])
+        return _run(["/usr/bin/ydotool", "type", text], env=self._ydotool_env())
 
     def desktop_key(self, key: str) -> dict[str, Any]:
         blocked = self._input_ready()
@@ -390,13 +425,13 @@ class ToolRuntime:
             return blocked
         if not key:
             raise RuntimeError("key is required")
-        return _run(["ydotool", "key", key])
+        return _run(["/usr/bin/ydotool", "key", key], env=self._ydotool_env())
 
     def desktop_scroll(self, dx: int, dy: int) -> dict[str, Any]:
         blocked = self._input_ready()
         if blocked:
             return blocked
-        return _run(["ydotool", "mousemove", "--wheel", "--", str(dx), str(dy)])
+        return _run(["/usr/bin/ydotool", "mousemove", "--wheel", "--", str(dx), str(dy)], env=self._ydotool_env())
 
     def set_setting(self, schema: str, key: str, value: str) -> dict[str, Any]:
         if not schema or not key:

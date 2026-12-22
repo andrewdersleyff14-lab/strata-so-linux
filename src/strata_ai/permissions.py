@@ -1,7 +1,7 @@
 """Permission grants for AI clients.
 
-Grants live in a root-owned store on the installed OS. MCP tools cannot
-change them. A per-client token is required for external MCP sessions.
+Grants and token hashes live in a root-owned, user-readable store for the
+logged-in owner. MCP tools cannot change them.
 """
 
 from __future__ import annotations
@@ -10,11 +10,11 @@ from dataclasses import dataclass
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 from typing import Any
 
-from strata_ai.paths import ensure_grants_dir, grants_path, tokens_path
+from strata_ai.admin import validate_client_id
+from strata_ai.paths import ADMIN_HELPER, PKEXEC, grants_path, testing, token_hashes_path
 
 LEVEL_OFF = "off"
 LEVEL_LOOK = "look"
@@ -94,22 +94,18 @@ class PermissionStore:
         self.path = grants_path()
 
     def _load(self) -> dict[str, Any]:
+        empty = {
+            "clients": {},
+            "assistant_enabled": False,
+            "socket_enabled": False,
+            "input_enabled": False,
+        }
         if not self.path.is_file():
-            return {
-                "clients": {},
-                "assistant_enabled": False,
-                "socket_enabled": False,
-                "input_enabled": False,
-            }
+            return empty
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return {
-                "clients": {},
-                "assistant_enabled": False,
-                "socket_enabled": False,
-                "input_enabled": False,
-            }
+            return empty
         payload.setdefault("clients", {})
         payload.setdefault("assistant_enabled", False)
         payload.setdefault("socket_enabled", False)
@@ -117,9 +113,7 @@ class PermissionStore:
         return payload
 
     def snapshot(self) -> dict[str, Any]:
-        data = self._load()
-        data.pop("tokens", None)
-        return data
+        return self._load()
 
     def level_for(self, client_id: str) -> str:
         clients = self._load()["clients"]
@@ -129,35 +123,33 @@ class PermissionStore:
     def token_ok(self, client_id: str, token: str | None) -> bool:
         if client_id == "strata-assistant":
             return True
-        if os.environ.get("STRATA_AI_HOME") and not tokens_path().is_file():
-            return True
         if not token:
             return False
         try:
-            stored = json.loads(tokens_path().read_text(encoding="utf-8"))
+            stored = json.loads(token_hashes_path().read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return False
         expected = stored.get(client_id)
         return bool(expected) and expected == _hash_token(token)
 
     def _admin(self, args: list[str]) -> str:
-        helper = shutil.which("strata-ai-admin") or shutil.which("pkexec")
-        if os.environ.get("STRATA_AI_HOME") or os.geteuid() == 0:
+        if testing() or os.geteuid() == 0:
             from strata_ai.admin import grant, set_flag
 
             if args[0] == "grant":
                 return grant(args[1], args[2])
             set_flag(args[1], args[2] == "on")
             return ""
-        cmd = ["pkexec", "strata-ai-admin", *args]
+        if not ADMIN_HELPER.is_file():
+            raise RuntimeError(f"Missing admin helper: {ADMIN_HELPER}")
+        cmd = [str(PKEXEC), str(ADMIN_HELPER), *args]
         result = subprocess.run(cmd, check=False, capture_output=True, text=True)
         if result.returncode != 0:
             raise RuntimeError(result.stderr.strip() or "Could not change AI grants")
         return (result.stdout or "").strip()
 
     def set_level(self, client_id: str, level: str) -> str:
-        if not client_id or "/" in client_id or ".." in client_id:
-            raise ValueError("Client id is invalid")
+        validate_client_id(client_id)
         return self._admin(["grant", client_id, level])
 
     def set_assistant_enabled(self, enabled: bool) -> None:
@@ -174,9 +166,22 @@ class PermissionStore:
 
     def set_input_enabled(self, enabled: bool) -> None:
         self._admin(["flag", "input_enabled", "on" if enabled else "off"])
+        self._sync_ydotoold(enabled)
 
     def input_enabled(self) -> bool:
         return bool(self._load().get("input_enabled"))
+
+    def _sync_ydotoold(self, enabled: bool) -> None:
+        systemctl = "/usr/bin/systemctl"
+        if not os.path.exists(systemctl):
+            return
+        action = "start" if enabled else "stop"
+        subprocess.run(
+            [systemctl, "--user", action, "strata-ydotoold.service"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
 
     def decide(self, client_id: str, tool: str) -> Decision:
         if tool in FORBIDDEN_TOOLS:

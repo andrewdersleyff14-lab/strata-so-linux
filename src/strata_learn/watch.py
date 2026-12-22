@@ -1,60 +1,50 @@
-"""Record app focus, service failures, and update results. App ids and times only."""
+"""Record app focus, launches, service failures, and update results."""
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import time
 
 from strata_learn.events import paused, record
-from strata_learn.paths import ensure_home, home_dir
+from strata_learn.paths import ensure_home, focus_path, home_dir, launch_path
 
 
 def _focused_app() -> str | None:
-    bus = shutil.which("gdbus")
-    if not bus:
-        return None
-    result = subprocess.run(
-        [
-            bus,
-            "call",
-            "--session",
-            "--dest",
-            "org.gnome.Shell",
-            "--object-path",
-            "/org/gnome/Shell",
-            "--method",
-            "org.freedesktop.DBus.Properties.Get",
-            "org.gnome.Shell",
-            "FocusApp",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    # Fallback: read the extension drop file if present.
-    drop = home_dir() / "focus-app"
+    drop = focus_path()
     if drop.is_file():
         value = drop.read_text(encoding="utf-8").strip()
         return value or None
-    text = (result.stdout or "").strip()
-    if result.returncode == 0 and text:
-        return text.strip("()'<>, ")
     return None
 
 
-def record_failures() -> None:
+def record_launches(seen: int) -> int:
+    path = launch_path()
+    if not path.is_file():
+        return seen
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for line in lines[seen:]:
+        app = line.strip()
+        if app:
+            record("app_launch", {"app": app, "source": "shell"})
+    return len(lines)
+
+
+def record_failures(previous: set[str]) -> set[str]:
     result = subprocess.run(
         ["systemctl", "--failed", "--no-legend", "--plain"],
         check=False,
         capture_output=True,
         text=True,
     )
+    current: set[str] = set()
     for line in (result.stdout or "").splitlines():
         unit = line.split()[0] if line.split() else ""
         if unit:
-            record("service_failure", {"unit": unit})
+            current.add(unit)
+            if unit not in previous:
+                record("service_failure", {"unit": unit})
+    return current
 
 
 def record_update() -> None:
@@ -78,22 +68,23 @@ def record_update() -> None:
         marker.write_text(current, encoding="utf-8")
 
 
-def poll_once(last_app: str | None = None) -> str | None:
+def poll_once(state: dict) -> dict:
     if paused():
-        return last_app
+        return state
     app = _focused_app()
-    if app and app != last_app:
+    if app and app != state.get("focus"):
         record("app_focus", {"app": app})
-        record("app_launch", {"app": app, "source": "focus"})
-    record_failures()
+        state["focus"] = app
+    state["launches"] = record_launches(int(state.get("launches") or 0))
+    state["failures"] = record_failures(set(state.get("failures") or []))
     record_update()
-    return app or last_app
+    return state
 
 
 def main() -> int:
-    last = None
+    state: dict = {"focus": None, "launches": 0, "failures": set()}
     while True:
-        last = poll_once(last)
+        state = poll_once(state)
         time.sleep(5)
     return 0
 

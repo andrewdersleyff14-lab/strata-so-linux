@@ -55,7 +55,7 @@ class McpSession:
         runtime: ToolRuntime | None = None,
     ) -> None:
         self.client_id = client_id
-        self.token = token if token is not None else os.environ.get("STRATA_AI_TOKEN")
+        self.token = token
         self.display_name = client_id
         self.runtime = runtime or ToolRuntime()
         self.permissions = PermissionStore()

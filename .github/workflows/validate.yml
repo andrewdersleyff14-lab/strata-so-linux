@@ -23,7 +23,10 @@ jobs:
       - name: Install validators
         run: |
           sudo apt-get update
-          sudo apt-get install -y shellcheck python3-yaml
+          sudo apt-get install -y shellcheck python3-yaml python3-pip
 
       - name: Run validation
         run: bash scripts/validate.sh
+
+      - name: Installed-layout AI tests
+        run: sudo bash scripts/installed-layout-test.sh

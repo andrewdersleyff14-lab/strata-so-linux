@@ -4,7 +4,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/ydotoold
+ExecStart=/usr/bin/ydotoold --socket-path=%t/strata-ydotool.sock --socket-perm=0600
 Restart=on-failure
 
 [Install]
