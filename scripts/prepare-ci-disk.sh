@@ -53,13 +53,18 @@ if ! sudo mount -o subvolid=5 "${ROOT_PART}" "${MNT}"; then
     sudo mount "${ROOT_PART}" "${MNT}"
 fi
 
-DEPLOY_ETC="$(sudo find "${MNT}/ostree/deploy" -path '*/etc' -type d | head -n 1)"
+SYSROOT="${MNT}"
+if [[ ! -d "${SYSROOT}/ostree/deploy" && -d "${MNT}/root/ostree/deploy" ]]; then
+    SYSROOT="${MNT}/root"
+fi
+DEPLOY_ETC="$(sudo find "${SYSROOT}/ostree/deploy" -path '*/etc' -type d | head -n 1)"
 if [[ -z "${DEPLOY_ETC}" ]]; then
     echo "Could not find deployment /etc" >&2
+    sudo ls -la "${MNT}" >&2 || true
     exit 1
 fi
 
-sudo install -d "${DEPLOY_ETC}/gdm" "${DEPLOY_ETC}/polkit-1/rules.d" "${MNT}/var/lib/strata-ci"
+sudo install -d "${DEPLOY_ETC}/gdm" "${DEPLOY_ETC}/polkit-1/rules.d" "${SYSROOT}/var/lib/strata-ci"
 sudo tee "${DEPLOY_ETC}/gdm/custom.conf" >/dev/null <<'EOF'
 [daemon]
 AutomaticLoginEnable=True
@@ -76,5 +81,5 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
-sudo install -m 0755 "${TEST_SCRIPT}" "${MNT}/var/lib/strata-ci/guest-desktop-test.py"
+sudo install -m 0755 "${TEST_SCRIPT}" "${SYSROOT}/var/lib/strata-ci/guest-desktop-test.py"
 echo "CI disk prepared."

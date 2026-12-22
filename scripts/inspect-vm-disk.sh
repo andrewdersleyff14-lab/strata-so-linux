@@ -61,14 +61,18 @@ fi
 if ! sudo mount -o subvolid=5 "${ROOT_PART}" "${MNT}"; then
     sudo mount "${ROOT_PART}" "${MNT}"
 fi
-if [[ ! -d "${MNT}/ostree/deploy" ]]; then
+SYSROOT="${MNT}"
+if [[ ! -d "${SYSROOT}/ostree/deploy" && -d "${MNT}/root/ostree/deploy" ]]; then
+    SYSROOT="${MNT}/root"
+fi
+if [[ ! -d "${SYSROOT}/ostree/deploy" ]]; then
     echo "Disk is not an ostree/bootc deployment" >&2
     sudo ls -la "${MNT}" >&2 || true
     sudo btrfs subvolume list "${MNT}" >&2 || true
     exit 1
 fi
 
-PASSWD="$(sudo find "${MNT}/ostree/deploy" -path '*/etc/passwd' | head -n 1)"
+PASSWD="$(sudo find "${SYSROOT}/ostree/deploy" -path '*/etc/passwd' | head -n 1)"
 if [[ -z "${PASSWD}" ]]; then
     echo "No deployment passwd file found" >&2
     exit 1
