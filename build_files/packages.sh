@@ -17,6 +17,7 @@ PACKAGES=(
     openssl
     jq
     git-core
+    libsecret
 )
 
 # dash-to-dock gives the bottom dock. Install if the RPM exists in the repos.

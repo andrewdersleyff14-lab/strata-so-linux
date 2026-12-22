@@ -1,0 +1,10 @@
+[Unit]
+Description=Train the Strata on-device habit model
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+Nice=15
+CPUQuota=20%
+MemoryMax=256M
+ExecStart=/usr/libexec/strata-learn-train

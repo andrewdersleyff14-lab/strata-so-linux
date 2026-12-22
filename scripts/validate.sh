@@ -34,12 +34,18 @@ else
 fi
 
 echo "== python compile =="
-python3 -m py_compile src/strata/*.py src/strata_shield/*.py tests/*.py \
+python3 -m py_compile src/strata/*.py src/strata_shield/*.py src/strata_ai/*.py \
+    src/strata_learn/*.py tests/*.py \
     scripts/train-shield-nn.py \
     system_files/usr/bin/strata-bar \
     system_files/usr/bin/strata-snapshots \
     system_files/usr/bin/strata-shield \
     system_files/usr/bin/strata-shield-watch \
+    system_files/usr/bin/strata-ai \
+    system_files/usr/bin/strata-ai-panel \
+    system_files/usr/bin/strata-learn \
+    system_files/usr/bin/strata-learn-panel \
+    system_files/usr/libexec/strata-learn-train \
     system_files/usr/libexec/strata-open-permissions \
     system_files/usr/libexec/strata-open-bottles \
     system_files/usr/libexec/strata-open-steam \

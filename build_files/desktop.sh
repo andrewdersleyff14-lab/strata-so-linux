@@ -9,6 +9,7 @@ systemctl enable strata-flatpak-setup.service
 # Stage OS updates in the background. Previous deployments stay in GRUB.
 systemctl enable bootc-fetch-apply-updates.timer || true
 systemctl enable strata-update-notify.timer || true
+systemctl --global enable strata-learn.timer || true
 
 # VirtualBox / SPICE helpers are enabled only on the vm target (vm.sh).
 

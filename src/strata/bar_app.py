@@ -162,6 +162,14 @@ class CommandBar:
             notify("Strata", str(exc))
 
     def dispatch(self, parsed) -> None:
+        try:
+            from strata_learn.events import record
+
+            record("bar_command", {"command": parsed.action})
+            if parsed.action == "launch_app" and parsed.desktop_id:
+                record("app_launch", {"app": parsed.desktop_id})
+        except Exception:
+            pass
         action = parsed.action
         if action == "open_files":
             open_files()
@@ -195,6 +203,15 @@ class CommandBar:
             open_pdf()
         elif action == "merge_pdf":
             open_pdf_arranger()
+        elif action == "open_ai":
+            run_detached(["strata-ai-panel"])
+        elif action == "open_learn":
+            run_detached(["strata-learn-panel"])
+        elif action == "stop_ai":
+            run_detached(["strata-ai", "stop"])
+            notify("Strata", "AI stop requested")
+        elif action == "ask_assistant":
+            self.ask_assistant(parsed.argument or parsed.raw)
         elif action == "create_folder":
             self.create_folder(parsed.argument or "")
         elif action == "new_note":
@@ -220,6 +237,15 @@ class CommandBar:
         target.mkdir(parents=True, exist_ok=False)
         notify("Strata", f"Created folder {target}")
         open_files(str(target))
+
+    def ask_assistant(self, text: str) -> None:
+        from strata_ai.assistant import handle_request
+
+        result = handle_request(text)
+        if result.get("ok"):
+            notify("Strata AI", f"Done: {result.get('planned_tool')}")
+        else:
+            raise RuntimeError(result.get("error") or "The assistant could not do that")
 
     def new_note(self, title: str) -> None:
         if not title:

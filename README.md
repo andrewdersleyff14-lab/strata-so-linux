@@ -14,6 +14,7 @@ Start in a VM. Install on the real PC only after the VirtualBox test feels right
 - [VirtualBox guide (Windows)](docs/VIRTUALBOX-GUIDE.md)
 - [Dual-boot guide (Windows + NVIDIA PC)](docs/DUAL-BOOT-WINDOWS-GUIDE.md)
 - [Building images and ISOs](docs/BUILDING.md)
+- [Plug in an AI, and see what the OS learned](docs/AI-AND-LEARNING.md)
 
 ## How the immutable image works
 
@@ -35,6 +36,8 @@ Start in a VM. Install on the real PC only after the VirtualBox test feels right
 - **Permissions** — Flatseal, so Files, Network, Camera/Mic, and hardware access are toggleable per Flatpak.
 - **Grok Bot** — dock shortcut that opens Grok Bot in a standalone browser window.
 - **Strata Shield** — antivirus with ClamAV signatures and a local neural-network file-risk scorer.
+- **Strata AI** — optional control layer so an AI you choose can operate the OS alongside you. Off until you grant access.
+- **Strata Learning** — a small on-device model of habits and system behaviour. Not a chatbot.
 - Dark obsidian defaults, a bottom dock, and a short GRUB menu so rollback stays visible.
 
 Useful commands:
@@ -119,6 +122,8 @@ Containerfile.nvidia      NVIDIA image
 build_files/              Shared customization scripts
 system_files/             Desktop entries, dconf defaults, helpers
 src/strata/               Command parser, Snapshots parser, GTK apps
+src/strata_ai/            AI control layer, MCP server, assistant
+src/strata_learn/         On-device habit model
 .github/workflows/        Image builds, ISO builds, validation
 docs/                     VirtualBox and dual-boot guides
 ```

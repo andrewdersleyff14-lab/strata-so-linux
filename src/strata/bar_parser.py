@@ -140,6 +140,23 @@ _ALIASES: dict[str, tuple[str, ...]] = {
         "open pdf arranger",
         "pdf arranger",
     ),
+    "open_ai": (
+        "open ai",
+        "strata ai",
+        "ai settings",
+        "open assistant",
+    ),
+    "open_learn": (
+        "open learning",
+        "strata learning",
+        "what have you learned",
+        "learning",
+    ),
+    "stop_ai": (
+        "stop ai",
+        "stop the ai",
+        "halt ai",
+    ),
 }
 
 _LABELS: dict[str, str] = {
@@ -158,6 +175,10 @@ _LABELS: dict[str, str] = {
     "open_mail": "Open Mail",
     "open_pdf": "Open PDF",
     "merge_pdf": "Merge PDF",
+    "open_ai": "Open Strata AI",
+    "open_learn": "Open Strata Learning",
+    "stop_ai": "Stop AI now",
+    "ask_assistant": "Ask the assistant",
     "create_folder": "Create folder",
     "new_note": "New note",
     "launch_app": "Launch app",
@@ -253,6 +274,10 @@ def suggest(query: str, apps: Sequence[DesktopApp] | None = None, limit: int = 1
         ("open outlook", "open_mail"),
         ("open pdf", "open_pdf"),
         ("merge pdf", "merge_pdf"),
+        ("open ai", "open_ai"),
+        ("open learning", "open_learn"),
+        ("stop ai", "stop_ai"),
+        ("ask ", "ask_assistant"),
         ("create folder ", "create_folder"),
         ("new note ", "new_note"),
     ]
@@ -300,6 +325,15 @@ def parse_command(text: str, apps: Sequence[DesktopApp] | None = None) -> Parsed
 
     if not normalized:
         return ParsedCommand(action="empty", label=_LABELS["empty"], raw=raw)
+
+    if normalized.startswith("ask ") and len(normalized) > 4:
+        question = " ".join((raw or "").strip().split())[4:].strip()
+        return ParsedCommand(
+            action="ask_assistant",
+            argument=question,
+            label=f"Ask the assistant: {question}",
+            raw=raw,
+        )
 
     if normalized in _ALIAS_LOOKUP:
         action = _ALIAS_LOOKUP[normalized]

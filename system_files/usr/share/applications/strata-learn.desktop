@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Strata Learning
+Comment=See what the on-device habit model has learned
+Exec=strata-learn-panel
+Icon=strata-os
+Terminal=false
+Categories=System;Utility;
+Keywords=learn;neural;habits;model;
+StartupNotify=true

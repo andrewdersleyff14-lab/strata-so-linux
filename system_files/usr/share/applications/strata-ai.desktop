@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Strata AI
+Comment=Grant AI access, stop an AI, and read the activity log
+Exec=strata-ai-panel
+Icon=strata-os
+Terminal=false
+Categories=System;Utility;
+Keywords=ai;mcp;assistant;control;
+StartupNotify=true
