@@ -18,6 +18,7 @@ install -m 0755 "${ROOT}/system_files/usr/bin/strata-ai-approve" /usr/bin/strata
 install -m 0755 "${ROOT}/system_files/usr/libexec/strata-ai-admin" /usr/libexec/strata-ai-admin
 chmod 0755 /var/lib/strata-ai
 
+install -d -m 0755 /var/spool/mail /usr/local/lib
 if ! id strata >/dev/null 2>&1; then
     useradd --create-home --shell /bin/bash strata
 fi
@@ -29,8 +30,8 @@ if command -v dnf5 >/dev/null 2>&1; then
 elif command -v dnf >/dev/null 2>&1; then
     dnf install -y python3-pip >/dev/null || true
 fi
-python3 -m pip install -q --ignore-installed --break-system-packages mcp >/dev/null 2>&1 \
-    || python3 -m pip install -q --ignore-installed mcp >/dev/null
+install -d -m 0755 /opt/strata-mcp
+python3 -m pip install -q --target /opt/strata-mcp mcp
 
 # The checkout may be unreadable to the unprivileged test user.
 install -d -m 0755 /tmp/strata-installed-tests
@@ -38,6 +39,7 @@ install -m 0644 "${ROOT}/tests/test_installed_layout.py" /tmp/strata-installed-t
 
 sudo -u strata -H env -u STRATA_AI_HOME -u STRATA_AI_GRANTS -u STRATA_AI_STOP \
     -u STRATA_AI_CONFIRM -u STRATA_AI_USER_HOME -u STRATA_LEARN_HOME \
-    -u STRATA_AI_KEYRING -u STRATA_AI_TOKEN -u PYTHONPATH \
+    -u STRATA_AI_KEYRING -u STRATA_AI_TOKEN \
+    PYTHONPATH=/opt/strata-mcp \
     STRATA_RUN_INSTALLED=1 \
     python3 /tmp/strata-installed-tests/test_installed_layout.py -v
