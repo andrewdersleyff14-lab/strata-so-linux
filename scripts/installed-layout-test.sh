@@ -18,7 +18,7 @@ install -m 0755 "${ROOT}/system_files/usr/bin/strata-ai-approve" /usr/bin/strata
 install -m 0755 "${ROOT}/system_files/usr/libexec/strata-ai-admin" /usr/libexec/strata-ai-admin
 chmod 0755 /var/lib/strata-ai
 
-install -d -m 0755 /var/spool/mail /usr/local/lib
+install -d -m 0755 /var/spool/mail
 if ! id strata >/dev/null 2>&1; then
     useradd --create-home --shell /bin/bash strata
 fi
