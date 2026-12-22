@@ -100,6 +100,8 @@ def grant(client_id: str, level: str) -> str:
     else:
         grants["clients"][client_id] = level
         token = secrets.token_urlsafe(32)
+        while token.startswith("-"):
+            token = secrets.token_urlsafe(32)
         hashes[client_id] = hash_token(token)
     _save(grants_file, grants, 0o644)
     _save(hashes_file, hashes, 0o644)

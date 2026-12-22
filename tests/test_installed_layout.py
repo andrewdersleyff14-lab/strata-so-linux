@@ -126,7 +126,7 @@ class InstalledLayoutTests(unittest.TestCase):
         async def refused() -> None:
             params = StdioServerParameters(
                 command="/usr/bin/strata-ai",
-                args=["mcp", "--client", "cursor", "--token", "wrong-token"],
+                args=["mcp", "--client", "cursor", "--token=wrong-token"],
                 env=self.env,
             )
             async with stdio_client(params) as (read, write):
@@ -137,7 +137,7 @@ class InstalledLayoutTests(unittest.TestCase):
         async def allowed_look_and_ask() -> None:
             params = StdioServerParameters(
                 command="/usr/bin/strata-ai",
-                args=["mcp", "--client", "cursor", "--token", token],
+                args=["mcp", "--client", "cursor", f"--token={token}"],
                 env=self.env,
             )
             async with stdio_client(params) as (read, write):
@@ -158,7 +158,7 @@ class InstalledLayoutTests(unittest.TestCase):
         async def change_and_stop() -> None:
             params = StdioServerParameters(
                 command="/usr/bin/strata-ai",
-                args=["mcp", "--client", "cursor-full", "--token", full],
+                args=["mcp", "--client", "cursor-full", f"--token={full}"],
                 env=self.env,
             )
             async with stdio_client(params) as (read, write):
@@ -171,7 +171,7 @@ class InstalledLayoutTests(unittest.TestCase):
             marker = Path.home() / "stop-child.pid"
             params = StdioServerParameters(
                 command="/usr/bin/strata-ai",
-                args=["mcp", "--client", "cursor-full", "--token", full],
+                args=["mcp", "--client", "cursor-full", f"--token={full}"],
                 env=self.env,
             )
 
