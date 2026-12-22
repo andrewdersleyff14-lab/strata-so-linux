@@ -30,8 +30,8 @@ if command -v dnf5 >/dev/null 2>&1; then
 elif command -v dnf >/dev/null 2>&1; then
     dnf install -y python3-pip >/dev/null || true
 fi
-install -d -m 0755 /opt/strata-mcp
-python3 -m pip install -q --target /opt/strata-mcp mcp
+install -d -m 0755 /tmp/strata-mcp
+python3 -m pip install -q --target /tmp/strata-mcp mcp
 
 # The checkout may be unreadable to the unprivileged test user.
 install -d -m 0755 /tmp/strata-installed-tests
@@ -40,6 +40,6 @@ install -m 0644 "${ROOT}/tests/test_installed_layout.py" /tmp/strata-installed-t
 sudo -u strata -H env -u STRATA_AI_HOME -u STRATA_AI_GRANTS -u STRATA_AI_STOP \
     -u STRATA_AI_CONFIRM -u STRATA_AI_USER_HOME -u STRATA_LEARN_HOME \
     -u STRATA_AI_KEYRING -u STRATA_AI_TOKEN \
-    PYTHONPATH=/opt/strata-mcp \
+    PYTHONPATH=/tmp/strata-mcp \
     STRATA_RUN_INSTALLED=1 \
     python3 /tmp/strata-installed-tests/test_installed_layout.py -v
