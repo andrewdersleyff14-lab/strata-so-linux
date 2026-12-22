@@ -89,13 +89,19 @@ def which_terminal() -> list[str]:
 
 def launch_desktop(desktop_id: str) -> None:
     desktop_file = desktop_id if desktop_id.endswith(".desktop") else f"{desktop_id}.desktop"
+    try:
+        from strata_ai.session import session_environment
+
+        env = session_environment()
+    except Exception:
+        env = os.environ.copy()
     gio = shutil.which("gio")
     if gio:
-        subprocess.Popen([gio, "launch", desktop_file], start_new_session=True)
+        subprocess.Popen([gio, "launch", desktop_file], start_new_session=True, env=env)
         return
     gtk_launch = shutil.which("gtk-launch")
     if gtk_launch:
-        subprocess.Popen([gtk_launch, desktop_id], start_new_session=True)
+        subprocess.Popen([gtk_launch, desktop_id], start_new_session=True, env=env)
         return
     raise RuntimeError(f"Could not launch {desktop_id}")
 

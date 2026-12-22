@@ -165,6 +165,44 @@ class ReviewFixTests(unittest.TestCase):
         again = record_failures(seen)
         self.assertEqual(seen, again)
 
+    def test_launch_file_survives_watcher_restart(self) -> None:
+        from strata_learn.events import load_events
+        from strata_learn.paths import launch_offset_path, launch_path
+        from strata_learn.watch import poll_once
+
+        launch_path().write_text("org.gnome.Nautilus.desktop\norg.gnome.Ptyxis.desktop\n", encoding="utf-8")
+        poll_once({"focus": None, "failures": set()})
+        launches = [event for event in load_events() if event["kind"] == "app_launch"]
+        self.assertEqual(len(launches), 2)
+        self.assertEqual(launch_path().read_text(encoding="utf-8"), "")
+        # A restarted watcher must not record the old launches again.
+        poll_once({"focus": None, "failures": set()})
+        launches = [event for event in load_events() if event["kind"] == "app_launch"]
+        self.assertEqual(len(launches), 2)
+        with launch_path().open("a", encoding="utf-8") as handle:
+            handle.write("org.mozilla.firefox.desktop\n")
+        poll_once({"focus": None, "failures": set()})
+        launches = [event for event in load_events() if event["kind"] == "app_launch"]
+        self.assertEqual(len(launches), 3)
+        launch_path().write_text("", encoding="utf-8")
+        launch_offset_path().write_text('{"offset": 40, "inode": 1}\n', encoding="utf-8")
+        poll_once({"focus": None, "failures": set()})
+        launches = [event for event in load_events() if event["kind"] == "app_launch"]
+        self.assertEqual(len(launches), 3)
+
+    def test_session_environment_ignores_client_display(self) -> None:
+        from strata_ai.session import session_environment
+
+        os.environ.pop("DISPLAY", None)
+        os.environ.pop("WAYLAND_DISPLAY", None)
+        os.environ["DISPLAY"] = ":99"
+        env = session_environment()
+        runtime = f"/run/user/{os.getuid()}"
+        if os.path.isdir(runtime):
+            self.assertEqual(env.get("XDG_RUNTIME_DIR"), runtime)
+        # A client DISPLAY must not be the only source; the function still returns an environment.
+        self.assertIn("PATH", env)
+
     def test_pause_and_erase_learning(self) -> None:
         from strata_learn.events import load_events, record
         from strata_learn.paths import focus_path

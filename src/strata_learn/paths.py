@@ -39,3 +39,7 @@ def focus_path() -> Path:
 
 def launch_path() -> Path:
     return home_dir() / "launches.jsonl"
+
+
+def launch_offset_path() -> Path:
+    return home_dir() / "launches.offset"

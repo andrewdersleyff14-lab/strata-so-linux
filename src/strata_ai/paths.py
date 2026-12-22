@@ -114,7 +114,9 @@ def socket_path() -> Path:
 
 
 def ydotool_socket() -> Path:
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    from strata_ai.session import session_environment
+
+    runtime = session_environment().get("XDG_RUNTIME_DIR")
     if runtime:
         return Path(runtime) / "strata-ydotool.sock"
     return user_state_dir() / "strata-ydotool.sock"

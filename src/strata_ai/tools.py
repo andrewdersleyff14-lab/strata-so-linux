@@ -16,6 +16,7 @@ from strata_ai.activity import StopRequested, check_stop, clear_acting, log_even
 from strata_ai.confirm import confirm_action
 from strata_ai.paths import protected_roots, user_home, ydotool_socket
 from strata_ai.permissions import SYSTEM_TOOLS, PermissionStore
+from strata_ai.session import graphical_session_available, session_environment
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
 
@@ -49,7 +50,7 @@ def _run(command: list[str], timeout: int = 30, env: dict[str, str] | None = Non
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         start_new_session=True,
-        env=env,
+        env=env if env is not None else session_environment(),
     )
     assert proc.stdout and proc.stderr
     os.set_blocking(proc.stdout.fileno(), False)
@@ -198,10 +199,15 @@ class ToolRuntime:
             approved = bool(self.confirm and self.confirm(tool, args))
             if not approved:
                 log_event(client_id, tool, args, result="awaiting-confirm")
+                from strata_ai.session import graphical_session_available
+
+                reason = "Waiting for the owner to confirm this action."
+                if not graphical_session_available():
+                    reason = "No graphical session is available, so this action was denied."
                 return {
                     "ok": False,
                     "needs_confirm": True,
-                    "error": "Waiting for the owner to confirm this action.",
+                    "error": reason,
                     "tool": tool,
                     "arguments": args,
                 }
@@ -371,6 +377,11 @@ class ToolRuntime:
         return _run(argv, timeout=60)
 
     def screenshot(self) -> dict[str, Any]:
+        if not graphical_session_available():
+            return {
+                "ok": False,
+                "error": "No graphical session is available for this user, so the screen cannot be captured.",
+            }
         dest = _home() / "Pictures" / "strata-ai-screenshot.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         for cmd in (
@@ -392,7 +403,7 @@ class ToolRuntime:
         }
 
     def _ydotool_env(self) -> dict[str, str]:
-        env = os.environ.copy()
+        env = session_environment()
         env["YDOTOOL_SOCKET"] = str(ydotool_socket())
         return env
 

@@ -1,0 +1,31 @@
+name: Desktop boot smoke
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    name: Try graphical VM boot
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check KVM
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo "KVM is available"
+            ls -l /dev/kvm
+          else
+            echo "KVM is not available on this runner"
+            exit 0
+          fi
+
+      - name: Record that a bootable disk was not built in this job
+        run: |
+          echo "This job only checks whether the hosted runner exposes /dev/kvm."
+          echo "A graphical boot still needs a qcow2 built from the VM image."

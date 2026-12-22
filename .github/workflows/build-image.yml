@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - cursor/ai-control-and-learning-b403
   schedule:
     # Weekly rebuild so Fedora / Universal Blue security patches land even
     # when this repository is quiet. Sunday 06:15 UTC.
@@ -69,6 +70,14 @@ jobs:
       - name: Lowercase registry
         run: echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}" >> "${GITHUB_ENV}"
 
+      - name: Choose image tag
+        run: |
+          if [[ "${GITHUB_REF}" == "refs/heads/cursor/ai-control-and-learning-b403" && "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            echo "IMAGE_TAG=ai-test" >> "${GITHUB_ENV}"
+          else
+            echo "IMAGE_TAG=latest" >> "${GITHUB_ENV}"
+          fi
+
       - name: Build image
         run: |
           set -euo pipefail
@@ -76,7 +85,7 @@ jobs:
             --file "${{ matrix.containerfile }}" \
             --build-arg IMAGE_NAME="${{ matrix.image }}" \
             --build-arg IMAGE_REF="${IMAGE_REGISTRY}/${{ matrix.image }}" \
-            --build-arg IMAGE_TAG=latest \
+            --build-arg IMAGE_TAG="${IMAGE_TAG}" \
             --tag "${{ matrix.image }}:latest" \
             .
 
@@ -91,7 +100,7 @@ jobs:
             -lc 'rpm -q gnome-shell ydotool; bash /src/scripts/installed-layout-test.sh'
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.event_name == 'push' && github.repository == 'andrewdersleyff14-lab/strata-so-linux' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/cursor/ai-control-and-learning-b403')
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -101,7 +110,7 @@ jobs:
             --password-stdin
 
       - name: Push image
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository == 'andrewdersleyff14-lab/strata-so-linux'
         run: |
           set -euo pipefail
           push_with_retry() {
@@ -124,3 +133,26 @@ jobs:
           push_with_retry \
             "${{ matrix.image }}:latest" \
             "${IMAGE_REGISTRY}/${{ matrix.image }}:${GITHUB_SHA}"
+
+      - name: Push VM test tag
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cursor/ai-control-and-learning-b403' && github.repository == 'andrewdersleyff14-lab/strata-so-linux' && matrix.target == 'vm'
+        run: |
+          set -euo pipefail
+          push_with_retry() {
+            local src="$1"
+            local dest="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if sudo podman push "${src}" "${dest}"; then
+                return 0
+              fi
+              echo "Push of ${dest} failed on attempt ${attempt}; retrying..." >&2
+              sleep $((attempt * 20))
+            done
+            echo "Push of ${dest} failed after 5 attempts." >&2
+            return 1
+          }
+          push_with_retry \
+            "${{ matrix.image }}:latest" \
+            "${IMAGE_REGISTRY}/${{ matrix.image }}:ai-test"
+          sudo podman inspect --format '{{.Digest}}' "${IMAGE_REGISTRY}/${{ matrix.image }}:ai-test" || true

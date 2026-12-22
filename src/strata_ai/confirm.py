@@ -1,23 +1,23 @@
 """Owner approval for ask-first actions.
 
-An AI client cannot approve its own request. No display, timeout, close,
-or Stop means Deny.
+An AI client cannot approve its own request. No graphical session, timeout,
+close, or Stop means Deny.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import time
 from typing import Any
 
 from strata_ai.activity import stop_requested
 from strata_ai.paths import APPROVE_HELPER
+from strata_ai.session import graphical_session_available, session_environment
 
 
 def desktop_available() -> bool:
-    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return graphical_session_available()
 
 
 def confirm_action(client_id: str, tool: str, arguments: dict[str, Any], timeout: int = 60) -> bool:
@@ -36,7 +36,8 @@ def confirm_action(client_id: str, tool: str, arguments: dict[str, Any], timeout
             json.dumps(arguments, sort_keys=True),
             "--timeout",
             str(timeout),
-        ]
+        ],
+        env=session_environment(),
     )
     deadline = time.monotonic() + timeout + 5
     while proc.poll() is None:

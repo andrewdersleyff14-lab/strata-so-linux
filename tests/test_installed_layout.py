@@ -152,6 +152,24 @@ class InstalledLayoutTests(unittest.TestCase):
         asyncio.run(refused())
         asyncio.run(allowed_look_and_ask())
 
+        async def default_sdk_environment() -> None:
+            # Official SDK default environment is trimmed. The server must still start.
+            params = StdioServerParameters(
+                command="/usr/bin/strata-ai",
+                args=["mcp", "--client", "cursor", f"--token={token}"],
+            )
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    look = await session.call_tool("os_status", {})
+                    self.assertIn("ok", look.content[0].text)
+                    denied = await session.call_tool("create_folder", {"path": str(Path.home() / "NoDisplay")})
+                    body = json.loads(denied.content[0].text)
+                    self.assertFalse(body.get("ok"))
+                    self.assertTrue(body.get("needs_confirm") or "graphical" in str(body.get("error", "")).lower() or "confirm" in str(body.get("error", "")).lower())
+
+        asyncio.run(default_sdk_environment())
+
         # Allow path: grant full so the changing tool can run without a display dialog.
         full = self._grant("cursor-full", "full")
 

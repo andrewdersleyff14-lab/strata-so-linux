@@ -5,8 +5,10 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 export default class StrataLearnExtension extends Extension {
     enable() {
+        this._running = new Set();
         this._focus = global.display.connect('notify::focus-window', () => this._recordFocus());
-        this._created = global.display.connect('window-created', (_display, win) => this._recordLaunch(win));
+        const system = Shell.AppSystem.get_default();
+        this._state = system.connect('app-state-changed', (_system, app) => this._onAppState(app));
         this._recordFocus();
     }
 
@@ -15,10 +17,11 @@ export default class StrataLearnExtension extends Extension {
             global.display.disconnect(this._focus);
             this._focus = 0;
         }
-        if (this._created) {
-            global.display.disconnect(this._created);
-            this._created = 0;
+        if (this._state) {
+            Shell.AppSystem.get_default().disconnect(this._state);
+            this._state = 0;
         }
+        this._running = new Set();
     }
 
     _learnDir() {
@@ -49,24 +52,34 @@ export default class StrataLearnExtension extends Extension {
         GLib.file_set_contents(GLib.build_filenamev([dir, 'focus-app']), app);
     }
 
-    _recordLaunch(win) {
-        if (this._paused())
-            return;
-        const app = this._appId(win);
+    _onAppState(app) {
         if (!app)
+            return;
+        const id = app.get_id();
+        if (!id)
+            return;
+        const state = app.get_state();
+        if (state === Shell.AppState.STOPPED) {
+            this._running.delete(id);
+            return;
+        }
+        if (state !== Shell.AppState.STARTING && state !== Shell.AppState.RUNNING)
+            return;
+        if (this._running.has(id))
+            return;
+        this._running.add(id);
+        this._appendLaunch(id);
+    }
+
+    _appendLaunch(app) {
+        if (this._paused())
             return;
         const dir = this._learnDir();
         GLib.mkdir_with_parents(dir, 0o755);
         const path = GLib.build_filenamev([dir, 'launches.jsonl']);
         const file = Gio.File.new_for_path(path);
-        let previous = '';
-        try {
-            const [ok, bytes] = file.load_contents(null);
-            if (ok)
-                previous = new TextDecoder().decode(bytes);
-        } catch (_error) {
-            previous = '';
-        }
-        GLib.file_set_contents(path, previous + app + '\n');
+        const stream = file.append_to(Gio.FileCreateFlags.NONE, null);
+        stream.write_all(app + '\n', null);
+        stream.close(null);
     }
 }
