@@ -83,7 +83,8 @@ sudo qemu-img resize "${RAW_QCOW}" 65G
 
 if [[ "${MODE}" == "release" ]]; then
     VDI="${OUT_DIR}/strata-os-vm-ai-test.vdi"
-    sudo qemu-img convert -p -f qcow2 -O vdi -o subformat=dynamic "${RAW_QCOW}" "${VDI}"
+    # Ubuntu qemu-img writes a dynamic VDI by default and rejects subformat=.
+    sudo qemu-img convert -p -f qcow2 -O vdi "${RAW_QCOW}" "${VDI}"
     sudo qemu-img info "${VDI}"
     sudo qemu-img info "${RAW_QCOW}"
     (
