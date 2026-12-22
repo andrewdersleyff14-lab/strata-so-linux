@@ -1,0 +1,138 @@
+name: Desktop boot smoke
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - cursor/ai-control-and-learning-b403
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  boot:
+    name: Try graphical VM boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Require KVM
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "KVM is required for the graphical boot test." >&2
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+
+      - name: Install host tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            podman qemu-system-x86 qemu-utils ovmf \
+            tesseract-ocr netpbm gdisk fdisk cloud-guest-utils btrfs-progs
+
+      - name: Build VM image
+        run: |
+          set -euo pipefail
+          sudo podman build \
+            --file Containerfile.vm \
+            --build-arg IMAGE_NAME=strata-os-vm \
+            --build-arg IMAGE_REF=ghcr.io/andrewdersleyff14-lab/strata-os-vm \
+            --build-arg IMAGE_TAG=ai-test \
+            --tag strata-os-vm:ai-test \
+            .
+          sudo podman tag strata-os-vm:ai-test \
+            ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test
+
+      - name: Confirm first-boot packages
+        run: |
+          set -euo pipefail
+          sudo podman run --rm --entrypoint /bin/bash \
+            strata-os-vm:ai-test \
+            -lc 'rpm -q gnome-initial-setup cloud-utils-growpart bootc; test -x /usr/libexec/strata-grow-root'
+
+      - name: Build release disk
+        run: |
+          set -euo pipefail
+          bash scripts/build-vm-disk.sh \
+            ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test \
+            output/vm-disk \
+            release
+
+      - name: Boot release disk and capture first-boot setup
+        run: |
+          set -euo pipefail
+          python3 scripts/boot-vm-disk.py \
+            --disk output/vm-disk/strata-os-vm-release.qcow2 \
+            --outdir output/vm-boot \
+            --mode first-boot
+
+      - name: Build CI disk
+        run: |
+          set -euo pipefail
+          export STRATA_CI_PASSWORD
+          STRATA_CI_PASSWORD="$(openssl rand -hex 12)"
+          bash scripts/build-vm-disk.sh \
+            ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test \
+            output/vm-disk-ci \
+            ci
+          bash scripts/prepare-ci-disk.sh \
+            output/vm-disk-ci/strata-os-vm-ci.qcow2 \
+            scripts/guest-desktop-test.py
+          bash scripts/inspect-vm-disk.sh \
+            output/vm-disk-ci/strata-os-vm-ci.qcow2 \
+            --expect-ci-user
+
+      - name: Boot CI disk and test the desktop
+        run: |
+          set -euo pipefail
+          python3 scripts/boot-vm-disk.py \
+            --disk output/vm-disk-ci/strata-os-vm-ci.qcow2 \
+            --outdir output/vm-boot \
+            --mode desktop
+
+      - name: Stage download artifact
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p output/artifact output/screenshots
+          if [[ -f output/vm-disk/strata-os-vm-ai-test.vdi ]]; then
+            cp -a output/vm-disk/strata-os-vm-ai-test.vdi output/artifact/
+            cp -a output/vm-disk/strata-os-vm-ai-test.vdi.sha256 output/artifact/
+            cp -a output/vm-disk/strata-os-vm-ai-test.vdi.info output/artifact/
+            ls -lh output/artifact
+          fi
+          if [[ -d output/vm-boot ]]; then
+            find output/vm-boot -name '*.png' -o -name '*.txt' -o -name '*.json' \
+              | while read -r file; do
+                  cp -a "${file}" output/screenshots/ || true
+                done
+          fi
+
+      - name: Upload VirtualBox disk
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: strata-os-vm-ai-test-vdi
+          path: output/artifact/
+          if-no-files-found: error
+
+      - name: Upload boot screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: strata-vm-boot-evidence
+          path: output/screenshots/
+          if-no-files-found: warn

@@ -1,0 +1,13 @@
+[Unit]
+Description=Grow the Strata root filesystem to the virtual disk
+After=local-fs.target
+Before=gdm.service display-manager.service
+ConditionPathExists=/usr/sbin/growpart
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/strata-grow-root
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

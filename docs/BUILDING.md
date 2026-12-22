@@ -10,7 +10,9 @@ Strata OS is an immutable [bootc](https://github.com/bootc-dev/bootc) image base
 | NVIDIA drivers | `ghcr.io/ublue-os/akmods-nvidia-open:main-45` | `silverblue-nvidia` was retired on 2026-11-07 |
 | ISO builder | [Titanoboa](https://github.com/ublue-os/titanoboa) | Universal Blue's current live-ISO builder |
 
-`bootc-image-builder` `anaconda-iso` is deprecated and currently fails on Fedora 45, so ISO builds use Titanoboa.
+`bootc-image-builder` `anaconda-iso` is deprecated and currently fails on Fedora 45, so ISO builds use Titanoboa. Those live ISOs do not include an installer.
+
+The VirtualBox test disk is built from the VM container with `scripts/build-vm-disk.sh`. That script uses `bootc-image-builder` to make a qcow2, resizes it to 65 GiB, and converts it to a dynamic VDI.
 
 ## Requirements
 

@@ -18,6 +18,8 @@ Usage:
   strata steam               Open Steam
   strata shield status       Show Strata Shield protection status
   strata shield scan <path>  Scan a file or folder with Strata Shield
+  strata ai                  Open Strata AI controls
+  strata learn               Open the learning screen
   strata help                Show this help
 EOF
 }
@@ -101,6 +103,8 @@ main() {
         enroll-mok) cmd_enroll_mok "$@" ;;
         windows|bottles) exec /usr/libexec/strata-open-bottles "$@" ;;
         steam) exec /usr/libexec/strata-open-steam "$@" ;;
+        ai) exec strata-ai-panel "$@" ;;
+        learn) exec strata-learn-panel "$@" ;;
         shield)
             if [[ "${1:-}" == "status" ]]; then
                 exec strata-shield status

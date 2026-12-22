@@ -1,0 +1,11 @@
+#!/usr/bin/python3
+"""Idle training entry point."""
+
+import sys
+
+sys.path.insert(0, "/usr/lib/strata")
+
+from strata_learn.service import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

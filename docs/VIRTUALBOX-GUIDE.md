@@ -1,80 +1,75 @@
 # Try Strata OS in VirtualBox on Windows
 
-Use this guide first. A VM lets you test Strata OS without touching the Windows disk.
+Use this guide first. The ready-made disk already has Strata installed. You do not need the live ISO for this test.
+
+The live ISOs currently start a live desktop only. They do not contain an installer. Do not expect a live ISO to install Strata onto a disk.
 
 You need:
 
 - A Windows PC with VirtualBox installed
-- The **`strata-os-vm.iso`** file (not the NVIDIA ISO)
-- About 40 GB of free disk space
+- The CI file **`strata-os-vm-ai-test.vdi`**
+- About 15 GB of free disk space for the download, and a VM disk that can grow to 65 GB
 
-## 1. Create the virtual machine
+GitHub asks you to sign in before the download starts.
+
+## 1. Download the disk
+
+1. Open the GitHub Actions run for **Desktop boot smoke** on the `ai-test` branch.
+2. Download the artifact **`strata-os-vm-ai-test-vdi`**.
+3. Unzip it. You should see:
+   - `strata-os-vm-ai-test.vdi`
+   - `strata-os-vm-ai-test.vdi.sha256`
+4. Optional: in PowerShell, run `Get-FileHash .\strata-os-vm-ai-test.vdi` and compare it with the checksum file.
+
+## 2. Create the virtual machine
 
 1. Open VirtualBox and click **New**.
 2. Name it `Strata OS`.
 3. Set **Type** to `Linux` and **Version** to `Fedora (64-bit)`.
 4. Give the VM **at least 4 GB of RAM**. 8 GB is more comfortable.
-5. Create a virtual hard disk of **40 GB** (VDI, dynamically allocated is fine).
-6. Open **Settings** for the new VM and set:
-   - **System → Processor**: 2 to 4 CPUs
+5. On the hard-disk screen, choose **Use an Existing Virtual Hard Disk File**.
+6. Click the folder icon, then **Add**, and pick `strata-os-vm-ai-test.vdi`.
+7. Select that disk and click **Choose**.
+8. Finish creating the VM.
+9. Open **Settings** for the new VM and set:
    - **System → Motherboard**: enable **EFI**
-   - **Display → Screen**: **VMSVGA**, 128 MB video memory, 3D acceleration optional
-   - **Storage**: attach `strata-os-vm.iso` to the optical drive
-   - **Network**: NAT is fine for a first test
+   - **System → Processor**: 2 to 4 CPUs
+   - **Storage**: the VDI must be attached to a **SATA** controller, not IDE
+   - **Display → Screen**: **VMSVGA**, 128 MB video memory
+   - **Network**: NAT is fine
+10. Leave the optical drive empty. This disk already boots.
 
-The VM image includes VirtualBox guest additions and `spice-vdagent`, so display resize and clipboard sharing work after the guest tools start.
-
-## 2. First boot
+## 3. First boot
 
 1. Start the VM.
-2. At the Strata live menu, choose **Strata OS (VM) Live**.
-3. If the screen stays black, reboot and choose **Strata OS (VM) Live (Basic Graphics)**.
-4. Try the live desktop before installing:
-   - Press **Ctrl+K** or **Super+K** to open the command bar
-   - Type `open files`, `open terminal`, `open snapshots`
-   - Open **Snapshots** from the dock and look at the deployment timeline
-5. When you are ready, use the live desktop installer to install Strata onto the **virtual disk only**. Do not point a VM install at a real Windows disk.
+2. Wait for the first-boot setup screen.
+3. Create your own user name and password. There is no shared default password.
+4. Sign in with the account you just created.
 
-Create your user account when the installer asks. After the install finishes, shut down, remove the ISO from the virtual optical drive, and boot the VM from the virtual disk.
+## 4. Check the desktop
 
-## 3. After install
+1. Confirm the dock shows Files, Terminal, Office, Mail, PDF, Strata, Snapshots, Strata Shield, Permissions, Windows Apps, Steam, and Grok Bot.
+2. Press **Ctrl+K** and try `open files`, `open terminal`, and `open snapshots`.
+3. Open Terminal and run:
 
-1. Sign in.
-2. Confirm the dock shows Files, Terminal, Office, Mail, PDF, Strata, Snapshots, Strata Shield, Permissions, Windows Apps, Steam, and Grok Bot.
-3. Press **Ctrl+K** and try:
-   - `open word`
-   - `open excel`
-   - `open mail`
-   - `open outlook`
-   - `open pdf`
-   - `merge pdf`
-   - `open permissions`
-   - `check for updates`
-   - `open antivirus`
-   - `scan downloads`
-   - `open windows apps`
-   - `open steam`
-   - `create folder Test`
-   - `new note Hello`
-4. In VirtualBox, resize the VM window. The guest display should follow. Shared clipboard needs **Devices → Shared Clipboard → Bidirectional**.
+```bash
+bootc status
+```
+
+The booted image should be `ghcr.io/andrewdersleyff14-lab/strata-os-vm:ai-test`.
 
 If Office, Mail, PDF, Flatseal, Bottles, or Steam are missing on first login, wait a minute for the first-boot Flathub setup, then sign out and back in. The machine needs network access for that step.
-
-## 4. Windows apps and games in the VM
-
-- **Bottles** can install lighter Windows `.exe` apps inside the VM. Performance will be modest.
-- **Steam** can sign in, but VirtualBox does not give the guest Andrew's real NVIDIA GPU. Use the VM to confirm Steam opens. Judge game performance later on the NVIDIA dual-boot install.
-- Everyday Word, Excel, and PowerPoint files open in ONLYOFFICE. Desktop Microsoft Office, with Windows-only add-ins, stays on Windows.
-- Games with kernel anti-cheat and Sage Pastel stay on Windows.
 
 ## 5. Updates and rollback
 
 Strata stages OS updates in the background. Reboot the VM to apply a staged update. If something looks wrong after an update:
 
-1. Reboot and open the GRUB menu (it stays visible for a few seconds).
+1. Reboot and open the GRUB menu.
 2. Choose the previous Strata deployment.
 3. Or open **Snapshots** and click **Roll back**.
 
-## 6. When the VM feels right
+To try the AI controls, follow [AI-TEST-IN-VM.md](AI-TEST-IN-VM.md).
 
-Continue with the [dual-boot guide](DUAL-BOOT-WINDOWS-GUIDE.md) and the **`strata-os-nvidia.iso`** file.
+## 6. Dual boot
+
+Do not install Strata beside Windows yet. Dual boot is not ready. The live ISO has no installer, and a free-space install has not been proven.

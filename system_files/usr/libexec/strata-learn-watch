@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+import sys
+
+sys.path.insert(0, "/usr/lib/strata")
+
+from strata_learn.watch import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

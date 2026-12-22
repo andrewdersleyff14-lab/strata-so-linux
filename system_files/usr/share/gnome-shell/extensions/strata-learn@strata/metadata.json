@@ -1,0 +1,7 @@
+{
+  "uuid": "strata-learn@strata",
+  "name": "Strata Learning",
+  "description": "Records desktop app ids for the on-device habit model. No window titles or typed text.",
+  "shell-version": ["51"],
+  "version-name": "2"
+}

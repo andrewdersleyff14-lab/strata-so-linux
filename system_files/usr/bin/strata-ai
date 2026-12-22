@@ -1,0 +1,11 @@
+#!/usr/bin/python3
+"""Strata AI control CLI and MCP server."""
+
+import sys
+
+sys.path.insert(0, "/usr/lib/strata")
+
+from strata_ai.cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

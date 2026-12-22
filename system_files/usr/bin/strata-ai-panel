@@ -1,0 +1,11 @@
+#!/usr/bin/python3
+"""Open the Strata AI panel."""
+
+import sys
+
+sys.path.insert(0, "/usr/lib/strata")
+
+from strata_ai.gui import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

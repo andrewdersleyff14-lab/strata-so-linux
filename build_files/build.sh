@@ -22,6 +22,8 @@ cp -avf /ctx/system_files/. /
 install -d /usr/lib/strata
 cp -avf /ctx/src/strata/. /usr/lib/strata/strata/
 cp -avf /ctx/src/strata_shield /usr/lib/strata/strata_shield
+cp -avf /ctx/src/strata_ai /usr/lib/strata/strata_ai
+cp -avf /ctx/src/strata_learn /usr/lib/strata/strata_learn
 # The launchers add /usr/lib/strata to sys.path.
 
 /ctx/build_files/packages.sh
@@ -37,6 +39,9 @@ if [[ "${TARGET}" == "vm" ]]; then
 elif [[ "${TARGET}" == "nvidia" ]]; then
     /ctx/build_files/nvidia.sh
 fi
+
+# Persistent root-owned AI grant store. /var survives bootc updates.
+install -d -m 0755 /var/lib/strata-ai
 
 # Compile GNOME dconf system defaults after all keyfiles are in place.
 dconf update
@@ -59,7 +64,9 @@ cp /usr/share/ublue-os/image-info.json /usr/share/strata/image-info.json
 # Make sure helper binaries are executable.
 chmod 0755 /usr/bin/strata /usr/bin/strata-bar /usr/bin/strata-snapshots \
     /usr/bin/strata-update /usr/bin/strata-shield /usr/bin/strata-shield-watch \
-    /usr/libexec/strata-* || true
+    /usr/bin/strata-ai /usr/bin/strata-ai-panel /usr/bin/strata-learn \
+    /usr/bin/strata-learn-panel /usr/bin/strata-ai-approve \
+    /usr/bin/strata-ai-indicator /usr/libexec/strata-grow-root /usr/libexec/strata-* || true
 find /usr/libexec -maxdepth 1 -name 'strata-*' -exec chmod 0755 {} +
 
 # Clean caches left by dnf.
