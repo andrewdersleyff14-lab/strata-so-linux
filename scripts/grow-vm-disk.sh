@@ -57,7 +57,9 @@ sudo growpart "${NBD}" "${ROOT_NUM}"
 sudo partprobe "${NBD}" || true
 sleep 1
 fstype="$(sudo blkid -o value -s TYPE "${ROOT_PART}")"
-sudo mount "${ROOT_PART}" "${MNT}"
+if ! sudo mount -o subvolid=5 "${ROOT_PART}" "${MNT}"; then
+    sudo mount "${ROOT_PART}" "${MNT}"
+fi
 case "${fstype}" in
     btrfs) sudo btrfs filesystem resize max "${MNT}" ;;
     xfs) sudo xfs_growfs "${MNT}" ;;

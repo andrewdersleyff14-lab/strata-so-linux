@@ -22,8 +22,9 @@ sudo modprobe nbd max_part=16
 sudo modprobe btrfs || true
 sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
 sudo qemu-nbd --connect="${NBD}" "${DISK}"
-for _ in 1 2 3 4 5 6 7 8; do
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     sudo partprobe "${NBD}" || true
+    sudo udevadm settle || true
     if [[ -b "${NBD}p4" || -b "${NBD}p3" ]]; then
         break
     fi
@@ -35,6 +36,9 @@ ROOT_SIZE=0
 for part in "${NBD}p1" "${NBD}p2" "${NBD}p3" "${NBD}p4" "${NBD}p5"; do
     if [[ -b "${part}" ]]; then
         fstype="$(sudo blkid -o value -s TYPE "${part}" || true)"
+        if [[ -z "${fstype}" ]]; then
+            fstype="$(lsblk -no FSTYPE "${part}" || true)"
+        fi
         if [[ "${fstype}" == "btrfs" || "${fstype}" == "xfs" || "${fstype}" == "ext4" ]]; then
             size="$(sudo blockdev --getsize64 "${part}")"
             if [[ "${size}" -gt "${ROOT_SIZE}" ]]; then
@@ -46,14 +50,21 @@ for part in "${NBD}p1" "${NBD}p2" "${NBD}p3" "${NBD}p4" "${NBD}p5"; do
 done
 if [[ -z "${ROOT_PART}" ]]; then
     echo "Could not find a root partition on ${DISK}" >&2
+    sudo lsblk -f "${NBD}" >&2 || true
+    sudo blkid >&2 || true
     sudo fdisk -l "${NBD}" >&2 || true
     exit 1
 fi
 
-sudo mount "${ROOT_PART}" "${MNT}"
+# bootc btrfs disks keep the deployment in subvol=root. The sysroot with
+# ostree/deploy is the top-level volume.
+if ! sudo mount -o subvolid=5 "${ROOT_PART}" "${MNT}"; then
+    sudo mount "${ROOT_PART}" "${MNT}"
+fi
 if [[ ! -d "${MNT}/ostree/deploy" ]]; then
     echo "Disk is not an ostree/bootc deployment" >&2
     sudo ls -la "${MNT}" >&2 || true
+    sudo btrfs subvolume list "${MNT}" >&2 || true
     exit 1
 fi
 

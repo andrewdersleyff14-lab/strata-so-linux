@@ -22,8 +22,9 @@ sudo modprobe nbd max_part=16
 sudo modprobe btrfs || true
 sudo qemu-nbd --disconnect "${NBD}" >/dev/null 2>&1 || true
 sudo qemu-nbd --connect="${NBD}" "${DISK}"
-for _ in 1 2 3 4 5 6 7 8; do
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     sudo partprobe "${NBD}" || true
+    sudo udevadm settle || true
     if [[ -b "${NBD}p4" || -b "${NBD}p3" ]]; then
         break
     fi
@@ -48,7 +49,9 @@ if [[ -z "${ROOT_PART}" ]]; then
     echo "Could not find CI root partition" >&2
     exit 1
 fi
-sudo mount "${ROOT_PART}" "${MNT}"
+if ! sudo mount -o subvolid=5 "${ROOT_PART}" "${MNT}"; then
+    sudo mount "${ROOT_PART}" "${MNT}"
+fi
 
 DEPLOY_ETC="$(sudo find "${MNT}/ostree/deploy" -path '*/etc' -type d | head -n 1)"
 if [[ -z "${DEPLOY_ETC}" ]]; then
