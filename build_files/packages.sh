@@ -18,6 +18,8 @@ PACKAGES=(
     jq
     git-core
     libsecret
+    ydotool
+    gnome-screenshot
 )
 
 # dash-to-dock gives the bottom dock. Install if the RPM exists in the repos.

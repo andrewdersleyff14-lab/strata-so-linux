@@ -5,11 +5,15 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
+import time
 from pathlib import Path
 from typing import Any, Callable
 
-from strata_ai.activity import StopRequested, check_stop, clear_acting, log_event, set_acting
+from strata_ai.activity import StopRequested, check_stop, clear_acting, log_event, set_acting, stop_requested
+from strata_ai.confirm import confirm_action
+from strata_ai.paths import protected_roots
 from strata_ai.permissions import SYSTEM_TOOLS, PermissionStore
 
 ConfirmFn = Callable[[str, dict[str, Any]], bool]
@@ -22,21 +26,55 @@ def _home() -> Path:
     return Path.home()
 
 
+def _kill_group(pid: int) -> None:
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.05)
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
 def _run(command: list[str], timeout: int = 30) -> dict[str, Any]:
     check_stop()
-    result = subprocess.run(
+    proc = subprocess.Popen(
         command,
-        check=False,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=timeout,
+        start_new_session=True,
     )
+    deadline = time.monotonic() + timeout
+    while proc.poll() is None:
+        if stop_requested():
+            _kill_group(proc.pid)
+            proc.wait(timeout=2)
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+            raise StopRequested("Stopped by the owner.")
+        if time.monotonic() > deadline:
+            _kill_group(proc.pid)
+            proc.wait(timeout=2)
+            raise RuntimeError(f"Command timed out: {' '.join(command)}")
+        time.sleep(0.05)
+    stdout, stderr = proc.communicate()
     check_stop()
     return {
-        "ok": result.returncode == 0,
-        "code": result.returncode,
-        "stdout": (result.stdout or "")[-8000:],
-        "stderr": (result.stderr or "")[-4000:],
+        "ok": proc.returncode == 0,
+        "code": proc.returncode,
+        "stdout": (stdout or "")[-8000:],
+        "stderr": (stderr or "")[-4000:],
     }
 
 
@@ -89,23 +127,33 @@ def trash_path(path: Path) -> dict[str, Any]:
     return {"ok": True, "method": "trash-fallback", "path": str(path), "trashed_to": str(dest)}
 
 
+def _is_protected(path: Path) -> bool:
+    resolved = path.resolve()
+    for root in protected_roots():
+        try:
+            resolved.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
 def _safe_user_path(raw: str) -> Path:
     path = Path(raw).expanduser()
     if not path.is_absolute():
         path = _home() / path
     resolved = path.resolve()
-    home = _home().resolve()
-    if home not in resolved.parents and resolved != home:
-        # Allow reading system paths for look tools, but writes stay in home
-        # unless the caller is doing a system action through a dedicated tool.
-        return resolved
+    if _is_protected(resolved):
+        raise RuntimeError("Strata AI and learning state cannot be read or changed by an AI client")
     return resolved
 
 
 class ToolRuntime:
     def __init__(self, confirm: ConfirmFn | None = None) -> None:
         self.permissions = PermissionStore()
-        self.confirm = confirm
+        self.confirm = confirm or (
+            lambda tool, args: confirm_action(getattr(self, "_client", "ai"), tool, args)
+        )
 
     def call(self, client_id: str, tool: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         args = dict(arguments or {})
@@ -114,6 +162,7 @@ class ToolRuntime:
         except StopRequested as exc:
             log_event(client_id, tool, args, result="stopped")
             return {"ok": False, "stopped": True, "error": str(exc)}
+        self._client = client_id
         decision = self.permissions.decide(client_id, tool)
         if not decision.allowed:
             log_event(client_id, tool, args, result="denied")
@@ -216,6 +265,10 @@ class ToolRuntime:
             return self.desktop_click(int(args.get("x") or 0), int(args.get("y") or 0))
         if tool == "desktop_type":
             return self.desktop_type(str(args.get("text") or ""))
+        if tool == "desktop_key":
+            return self.desktop_key(str(args.get("key") or ""))
+        if tool == "desktop_scroll":
+            return self.desktop_scroll(int(args.get("dx") or 0), int(args.get("dy") or 0))
         if tool == "set_setting":
             return self.set_setting(str(args.get("schema") or ""), str(args.get("key") or ""), str(args.get("value") or ""))
         raise RuntimeError(f"Unhandled tool: {tool}")
@@ -296,32 +349,54 @@ class ToolRuntime:
         for cmd in (
             ["gnome-screenshot", "-f", str(dest)],
             ["grim", str(dest)],
+            ["gdbus", "call", "--session", "--dest", "org.gnome.Shell.Screenshot",
+             "--object-path", "/org/gnome/Shell/Screenshot",
+             "--method", "org.gnome.Shell.Screenshot.Screenshot", "false", "false", str(dest)],
         ):
             if shutil.which(cmd[0]):
                 result = _run(cmd)
                 result["path"] = str(dest)
-                return result
+                if result["ok"] or dest.is_file():
+                    result["ok"] = dest.is_file()
+                    return result
         return {
             "ok": False,
-            "error": "No screenshot tool is available. GNOME/Wayland screen capture needs gnome-screenshot or grim.",
+            "error": "No screenshot tool produced a file. The image ships gnome-screenshot and the GNOME Shell screenshot D-Bus API.",
         }
+
+    def _input_ready(self) -> dict[str, Any] | None:
+        if not self.permissions.input_enabled():
+            return {"ok": False, "error": "Desktop input is off. The owner must turn it on in Strata AI."}
+        if not shutil.which("ydotool"):
+            return {"ok": False, "error": "ydotool is not installed."}
+        return None
 
     def desktop_click(self, x: int, y: int) -> dict[str, Any]:
-        if shutil.which("ydotool"):
-            _run(["ydotool", "mousemove", str(x), str(y)])
-            return _run(["ydotool", "click", "1"])
-        return {
-            "ok": False,
-            "error": "Mouse control needs ydotool. GNOME Wayland blocks unrestricted input injection by default.",
-        }
+        blocked = self._input_ready()
+        if blocked:
+            return blocked
+        _run(["ydotool", "mousemove", "--absolute", str(x), str(y)])
+        return _run(["ydotool", "click", "1"])
 
     def desktop_type(self, text: str) -> dict[str, Any]:
-        if shutil.which("ydotool"):
-            return _run(["ydotool", "type", text])
-        return {
-            "ok": False,
-            "error": "Keyboard control needs ydotool. GNOME Wayland blocks unrestricted input injection by default.",
-        }
+        blocked = self._input_ready()
+        if blocked:
+            return blocked
+        return _run(["ydotool", "type", text])
+
+    def desktop_key(self, key: str) -> dict[str, Any]:
+        blocked = self._input_ready()
+        if blocked:
+            return blocked
+        if not key:
+            raise RuntimeError("key is required")
+        return _run(["ydotool", "key", key])
+
+    def desktop_scroll(self, dx: int, dy: int) -> dict[str, Any]:
+        blocked = self._input_ready()
+        if blocked:
+            return blocked
+        return _run(["ydotool", "mousemove", "--wheel", "--", str(dx), str(dy)])
 
     def set_setting(self, schema: str, key: str, value: str) -> dict[str, Any]:
         if not schema or not key:
@@ -363,5 +438,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     {"name": "run_command", "description": "Run a terminal command.", "inputSchema": {"type": "object", "properties": {"command": {}}, "required": ["command"]}},
     {"name": "desktop_click", "description": "Click the desktop if input injection is available.", "inputSchema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}}},
     {"name": "desktop_type", "description": "Type text if input injection is available.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}},
+    {"name": "desktop_key", "description": "Press a key if input injection is available.", "inputSchema": {"type": "object", "properties": {"key": {"type": "string"}}}},
+    {"name": "desktop_scroll", "description": "Scroll if input injection is available.", "inputSchema": {"type": "object", "properties": {"dx": {"type": "integer"}, "dy": {"type": "integer"}}}},
     {"name": "set_setting", "description": "Change a GSettings value.", "inputSchema": {"type": "object", "properties": {"schema": {"type": "string"}, "key": {"type": "string"}, "value": {"type": "string"}}}},
 ]

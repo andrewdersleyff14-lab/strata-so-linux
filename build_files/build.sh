@@ -40,6 +40,9 @@ elif [[ "${TARGET}" == "nvidia" ]]; then
     /ctx/build_files/nvidia.sh
 fi
 
+# Persistent root-owned AI grant store. /var survives bootc updates.
+install -d -m 0755 /var/lib/strata-ai
+
 # Compile GNOME dconf system defaults after all keyfiles are in place.
 dconf update
 
@@ -62,7 +65,8 @@ cp /usr/share/ublue-os/image-info.json /usr/share/strata/image-info.json
 chmod 0755 /usr/bin/strata /usr/bin/strata-bar /usr/bin/strata-snapshots \
     /usr/bin/strata-update /usr/bin/strata-shield /usr/bin/strata-shield-watch \
     /usr/bin/strata-ai /usr/bin/strata-ai-panel /usr/bin/strata-learn \
-    /usr/bin/strata-learn-panel /usr/libexec/strata-* || true
+    /usr/bin/strata-learn-panel /usr/bin/strata-ai-approve \
+    /usr/bin/strata-ai-indicator /usr/libexec/strata-* || true
 find /usr/libexec -maxdepth 1 -name 'strata-*' -exec chmod 0755 {} +
 
 # Clean caches left by dnf.

@@ -28,9 +28,13 @@ class LearnStore:
 
     def erase(self) -> None:
         root = ensure_home()
-        for child in root.iterdir():
+        for child in list(root.iterdir()):
             if child.is_file():
                 child.unlink()
+            elif child.is_dir():
+                for nested in child.rglob("*"):
+                    if nested.is_file():
+                        nested.unlink()
 
     def load_model(self) -> HabitNetwork | None:
         path = weights_path()
@@ -45,16 +49,23 @@ class LearnStore:
         return json.loads(path.read_text(encoding="utf-8"))
 
     def _dataset(self) -> tuple[list[tuple[list[float], int]], list[str], list[str]]:
-        events = [event for event in load_events() if event.get("kind") in {"app_launch", "bar_command"}]
-        labels: list[str] = []
+        events = [
+            event
+            for event in load_events()
+            if event.get("kind") in {"app_launch", "app_focus", "bar_command"}
+        ]
+        counts: dict[str, int] = {}
         sequence: list[str] = []
+        labeled_events: list[dict[str, Any]] = []
         for event in events:
             payload = event.get("payload") or {}
             label = str(payload.get("app") or payload.get("command") or event.get("kind"))
-            if label not in labels:
-                labels.append(label)
+            counts[label] = counts.get(label, 0) + 1
             sequence.append(label)
-        labels = labels[:8] or ["unknown"]
+            labeled_events.append(event)
+        labels = [name for name, _count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:8]]
+        labels = labels or ["unknown"]
+        events = labeled_events
         samples: list[tuple[list[float], int]] = []
         last = ""
         for event, label in zip(events, sequence):
@@ -65,15 +76,15 @@ class LearnStore:
             last = label
         return samples, labels, sequence
 
-    def baseline_accuracy(self, sequence: list[str]) -> float:
-        if len(sequence) < 2:
+    def baseline_accuracy(self, samples: list[tuple[list[float], int]], labels: list[str]) -> float:
+        if not samples or not labels:
             return 0.0
-        counts: dict[str, int] = {}
-        for label in sequence:
-            counts[label] = counts.get(label, 0) + 1
+        counts: dict[int, int] = {}
+        for _features, label_index in samples:
+            counts[label_index] = counts.get(label_index, 0) + 1
         majority = max(counts, key=counts.get)
-        hits = sum(1 for label in sequence[1:] if label == majority)
-        return hits / max(len(sequence) - 1, 1)
+        hits = sum(1 for _features, label_index in samples if label_index == majority)
+        return hits / len(samples)
 
     def evaluate(self, model: HabitNetwork, samples: list[tuple[list[float], int]]) -> float:
         if not samples:
@@ -97,17 +108,18 @@ class LearnStore:
         payload = train_network(train_rows, labels, epochs=epochs)
         candidate = HabitNetwork({**payload, "accuracy": 0.0, "baseline": 0.0, "samples": len(samples)})
         accuracy = self.evaluate(candidate, holdout)
-        baseline = self.baseline_accuracy(sequence)
+        baseline = self.baseline_accuracy(holdout, labels)
         candidate.accuracy = accuracy
         candidate.baseline = baseline
         candidate.samples = len(samples)
         current = self.load_model()
-        if current is not None and accuracy + 1e-9 < current.accuracy:
+        saved_on_holdout = self.evaluate(current, holdout) if current is not None else None
+        if saved_on_holdout is not None and accuracy + 1e-9 < saved_on_holdout:
             return {
                 "ok": False,
                 "reason": "New model was worse than the saved model, so the old weights were kept.",
                 "new_accuracy": accuracy,
-                "kept_accuracy": current.accuracy,
+                "kept_accuracy": saved_on_holdout,
             }
         _atomic_write(weights_path(), candidate.to_dict())
         metrics = self.metrics()
@@ -139,14 +151,32 @@ class LearnStore:
         events = load_events()
         failures = [event for event in events if event.get("kind") == "service_failure"]
         resources = [event for event in events if event.get("kind") == "resource_sample"]
+        cpus = [float((event.get("payload") or {}).get("cpu") or 0) for event in resources]
+        mems = [float((event.get("payload") or {}).get("mem") or 0) for event in resources]
+        method = "fixed-fallback"
         high_load = [
             event
             for event in resources
             if float((event.get("payload") or {}).get("cpu") or 0) >= 0.9
             or float((event.get("payload") or {}).get("mem") or 0) >= 0.9
         ]
+        if len(resources) >= 8:
+            method = "learned-stats"
+            cpu_mean = sum(cpus) / len(cpus)
+            mem_mean = sum(mems) / len(mems)
+            cpu_var = sum((value - cpu_mean) ** 2 for value in cpus) / len(cpus)
+            mem_var = sum((value - mem_mean) ** 2 for value in mems) / len(mems)
+            cpu_std = cpu_var ** 0.5
+            mem_std = mem_var ** 0.5
+            high_load = [
+                event
+                for event in resources
+                if float((event.get("payload") or {}).get("cpu") or 0) > cpu_mean + 2.5 * max(cpu_std, 0.05)
+                or float((event.get("payload") or {}).get("mem") or 0) > mem_mean + 2.5 * max(mem_std, 0.05)
+            ]
         return {
             "ok": True,
+            "method": method,
             "service_failures": len(failures),
             "high_load_samples": len(high_load),
             "unusual": bool(failures or high_load),

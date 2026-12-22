@@ -1,0 +1,11 @@
+[Unit]
+Description=Show when an AI is acting on Strata OS
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/strata-ai-indicator
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -10,6 +10,8 @@ systemctl enable strata-flatpak-setup.service
 systemctl enable bootc-fetch-apply-updates.timer || true
 systemctl enable strata-update-notify.timer || true
 systemctl --global enable strata-learn.timer || true
+systemctl --global enable strata-learn-watch.service || true
+systemctl --global enable strata-ai-indicator.service || true
 
 # VirtualBox / SPICE helpers are enabled only on the vm target (vm.sh).
 

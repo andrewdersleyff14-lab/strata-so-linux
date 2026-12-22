@@ -39,7 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("clear-key")
     mcp = sub.add_parser("mcp")
     mcp.add_argument("--client", default="mcp-client")
+    mcp.add_argument("--token", default="")
     mcp.add_argument("--unix", action="store_true")
+    inp = sub.add_parser("input")
+    inp.add_argument("state", choices=("on", "off"))
     call = sub.add_parser("call")
     call.add_argument("client")
     call.add_argument("tool")
@@ -57,8 +60,11 @@ def main(argv: list[str] | None = None) -> int:
         }, indent=2))
         return 0
     if args.command == "grant":
-        store.set_level(args.client, args.level)
+        token = store.set_level(args.client, args.level)
         print(f"{args.client} is now {args.level}")
+        if token:
+            print("Give this token to that AI client. It is shown only now:")
+            print(token)
         return 0
     if args.command == "revoke":
         store.set_level(args.client, "off")
@@ -95,12 +101,17 @@ def main(argv: list[str] | None = None) -> int:
         print("API key removed from the keyring.")
         return 0
     if args.command == "mcp":
+        token = args.token or None
         if args.unix:
-            return serve_unix(args.client)
-        return serve_stdio(args.client)
+            return serve_unix(args.client, token)
+        return serve_stdio(args.client, token)
     if args.command == "call":
-        runtime = ToolRuntime(confirm=lambda _tool, _args: True)
+        runtime = ToolRuntime()
         print(json.dumps(runtime.call(args.client, args.tool, json.loads(args.args)), indent=2))
+        return 0
+    if args.command == "input":
+        store.set_input_enabled(args.state == "on")
+        print(f"desktop input {args.state}")
         return 0
     if args.command == "model-check":
         ok, message = can_download_local_model()

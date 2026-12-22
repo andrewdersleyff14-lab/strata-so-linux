@@ -45,7 +45,11 @@ python3 -m py_compile src/strata/*.py src/strata_shield/*.py src/strata_ai/*.py 
     system_files/usr/bin/strata-ai-panel \
     system_files/usr/bin/strata-learn \
     system_files/usr/bin/strata-learn-panel \
+    system_files/usr/bin/strata-ai-approve \
+    system_files/usr/bin/strata-ai-indicator \
     system_files/usr/libexec/strata-learn-train \
+    system_files/usr/libexec/strata-learn-watch \
+    system_files/usr/libexec/strata-ai-admin \
     system_files/usr/libexec/strata-open-permissions \
     system_files/usr/libexec/strata-open-bottles \
     system_files/usr/libexec/strata-open-steam \

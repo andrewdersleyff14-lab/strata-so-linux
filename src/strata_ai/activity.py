@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import json
 from typing import Any
 
-from strata_ai.paths import acting_path, activity_path, ensure_home, stop_path
+from strata_ai.paths import acting_path, activity_path, ensure_home, grants_dir, stop_path
 
 SECRET_MARKERS = ("api_key", "apikey", "password", "secret", "token", "authorization")
 
@@ -41,7 +41,9 @@ def stop_requested() -> bool:
 
 def request_stop() -> None:
     ensure_home()
-    stop_path().write_text(_now() + "\n", encoding="utf-8")
+    path = stop_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_now() + "\n", encoding="utf-8")
     clear_acting()
     log_event("owner", "stop", {"reason": "owner pressed stop"})
 
@@ -49,7 +51,11 @@ def request_stop() -> None:
 def clear_stop() -> None:
     path = stop_path()
     if path.exists():
-        path.unlink()
+        try:
+            path.unlink()
+        except PermissionError as exc:
+            raise RuntimeError("Only the owner can clear Stop.") from exc
+    _ = grants_dir
 
 
 def check_stop() -> None:

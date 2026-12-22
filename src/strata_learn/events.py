@@ -10,6 +10,7 @@ from strata_learn.paths import ensure_home, events_path, pause_path
 
 ALLOWED_KINDS = {
     "app_launch",
+    "app_focus",
     "bar_command",
     "resource_sample",
     "service_failure",
@@ -26,6 +27,10 @@ FORBIDDEN_KEYS = {
     "document",
     "browser_history",
     "url_history",
+    "window_title",
+    "title",
+    "url",
+    "typed_text",
 }
 
 

@@ -239,13 +239,19 @@ class CommandBar:
         open_files(str(target))
 
     def ask_assistant(self, text: str) -> None:
-        from strata_ai.assistant import handle_request
+        import threading
 
-        result = handle_request(text)
-        if result.get("ok"):
-            notify("Strata AI", f"Done: {result.get('planned_tool')}")
-        else:
-            raise RuntimeError(result.get("error") or "The assistant could not do that")
+        def run() -> None:
+            from strata_ai.assistant import handle_request
+
+            result = handle_request(text)
+            if result.get("ok"):
+                notify("Strata AI", f"Done: {result.get('planned_tool') or 'request'}")
+            else:
+                notify("Strata AI", result.get("error") or "The assistant could not do that")
+
+        threading.Thread(target=run, daemon=True).start()
+        notify("Strata AI", "Working on that request")
 
     def new_note(self, title: str) -> None:
         if not title:

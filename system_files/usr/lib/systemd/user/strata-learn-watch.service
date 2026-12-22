@@ -1,0 +1,14 @@
+[Unit]
+Description=Record Strata app focus and system events
+After=graphical-session.target
+
+[Service]
+Type=simple
+Nice=15
+CPUQuota=10%
+MemoryMax=128M
+ExecStart=/usr/libexec/strata-learn-watch
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
